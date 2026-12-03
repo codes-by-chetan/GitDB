@@ -167,7 +167,7 @@ gitdb/
 └── LICENSE                        # only after license is selected
 ```
 
-Use npm workspaces (or another lightweight workspace manager) and consistent TS project references/build scripts. Build the admin app and serve static assets from Fastify in production. Keep source app dependencies explicit.
+Use pnpm workspaces (`pnpm-workspace.yaml`) and consistent TS project references/build scripts. Build the admin app and serve static assets from Fastify in production. Keep source app dependencies explicit.
 
 ## 5. GitHub data repository format
 
