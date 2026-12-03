@@ -1,6 +1,6 @@
 # US-018: Storage Mode Preflight & Activation State Machine
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`, v1.x)
 - **Priority:** Medium (Wave 7)
 - **Blocked By:** `US-006`, `US-014`, `US-017`
@@ -37,6 +37,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-061` | Implement preflight engine with disk and memory headroom checks | Pending | `packages/core/src/sync/preflight.ts` | [TASK-061](./TASK-061-local-git-preflight-checks.md) |
-| `TASK-062` | Implement async activation/deactivation state machine and rollback | Pending | `packages/core/src/sync/mode-state-machine.ts` | [TASK-062](./TASK-062-activation-state-machine-and-rollback.md) |
-| `TASK-063` | Persist desired/active mode and wire Admin Storage Engine API & UI | Pending | `apps/server/src/routes/admin-storage.ts`, `apps/admin/src/pages/StoragePage.tsx` | [TASK-063](./TASK-063-mode-persistence-admin-api-and-ui.md) |
+| `TASK-061` | Implement preflight engine with disk and memory headroom checks | Done | `packages/core/src/sync/preflight.ts` | [TASK-061](./TASK-061-local-git-preflight-checks.md) |
+| `TASK-062` | Implement async activation/deactivation state machine and rollback | Done | `packages/core/src/sync/mode-state-machine.ts` | [TASK-062](./TASK-062-activation-state-machine-and-rollback.md) |
+| `TASK-063` | Persist desired/active mode and wire Admin Storage Engine API & UI | Done | `apps/server/src/routes/admin-storage.ts`, `apps/admin/src/pages/StoragePage.tsx` | [TASK-063](./TASK-063-mode-persistence-admin-api-and-ui.md) |

@@ -1,6 +1,6 @@
 # US-015: GitHub Quota OperationScheduler & Backpressure
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 3 — Efficiency, Memory Management & Operational Safety
 - **Priority:** High (Wave 3/5 — Track D, parallelizable with Phase 2)
 - **Blocked By:** `US-004`, `US-005`
@@ -36,6 +36,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-051` | Implement rate-limit header tracker and secondary limit pacing | Pending | `packages/core/src/scheduler/rate-tracker.ts` | [TASK-051](./TASK-051-rate-limit-header-tracker.md) |
-| `TASK-052` | Implement priority queues, anti-starvation, and jittered backoff | Pending | `packages/core/src/scheduler/operation-scheduler.ts` | [TASK-052](./TASK-052-priority-queues-pacing-and-backoff.md) |
-| `TASK-053` | Implement deadline enforcement, telemetry, and throttling tests | Pending | `packages/core/tests/scheduler.test.ts` | [TASK-053](./TASK-053-deadline-errors-metrics-and-tests.md) |
+| `TASK-051` | Implement rate-limit header tracker and secondary limit pacing | Done | `packages/core/src/scheduler/rate-tracker.ts` | [TASK-051](./TASK-051-rate-limit-header-tracker.md) |
+| `TASK-052` | Implement priority queues, anti-starvation, and jittered backoff | Done | `packages/core/src/scheduler/operation-scheduler.ts` | [TASK-052](./TASK-052-priority-queues-pacing-and-backoff.md) |
+| `TASK-053` | Implement deadline enforcement, telemetry, and throttling tests | Done | `packages/core/tests/scheduler.test.ts` | [TASK-053](./TASK-053-deadline-errors-metrics-and-tests.md) |

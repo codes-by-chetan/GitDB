@@ -1,0 +1,21 @@
+# Dependencies & Build Artifacts
+node_modules/
+dist/
+dist-types/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Local Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Local Runtime Data & Git Clones
+data/
+.gitdb-tmp/
+tmp/
+
+# OS & Editor Noise
+.DS_Store
+Thumbs.db

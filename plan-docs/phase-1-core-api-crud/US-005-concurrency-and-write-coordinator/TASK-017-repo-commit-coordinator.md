@@ -1,6 +1,6 @@
 # TASK-017: Implement Single-Repository Commit Coordinator
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-005](./US-005-concurrency-and-write-coordinator.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `TASK-016`

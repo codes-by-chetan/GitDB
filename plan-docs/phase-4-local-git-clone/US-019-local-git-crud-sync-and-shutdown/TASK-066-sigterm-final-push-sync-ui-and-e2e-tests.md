@@ -1,6 +1,6 @@
 # TASK-066: Wire SIGTERM Final Push, Sync Manager API/UI & Phase 4 E2E Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-019](./US-019-local-git-crud-sync-and-shutdown.md)
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`)
 - **Blocked By:** `TASK-065`, `US-016`

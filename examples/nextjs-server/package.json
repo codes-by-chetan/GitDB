@@ -1,0 +1,13 @@
+{
+  "name": "@gitdb/example-nextjs-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gitdb/client": "workspace:*"
+  }
+}

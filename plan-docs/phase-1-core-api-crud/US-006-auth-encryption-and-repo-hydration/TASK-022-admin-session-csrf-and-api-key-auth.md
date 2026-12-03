@@ -1,6 +1,6 @@
 # TASK-022: Implement Admin Bootstrap, Sessions, CSRF & API Key Auth Middleware
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-006](./US-006-auth-encryption-and-repo-hydration.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `TASK-019`, `TASK-021`

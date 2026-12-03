@@ -1,6 +1,6 @@
-# TASK-048: Implement `MemoryPlanner` Profiles, Anti-Thrashing & Partitions
+﻿# TASK-048: Implement `MemoryPlanner` Profiles, Anti-Thrashing & Partitions
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-014](./US-014-adaptive-memory-planner-and-watchdog.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-047`

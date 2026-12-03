@@ -1,6 +1,6 @@
 # TASK-057: Execute V1 Security, Memory-Envelope & Disposable-Repo E2E Verification
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-016](./US-016-observability-shutdown-docker-verification.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-054`, `TASK-055`, `TASK-056`

@@ -1,6 +1,6 @@
-# TASK-045: Implement `RepositoryState` Tracker & Hierarchical Diff Engine
+﻿# TASK-045: Implement `RepositoryState` Tracker & Hierarchical Diff Engine
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-013](./US-013-bounded-metadata-and-change-detection.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-044`, `US-004`

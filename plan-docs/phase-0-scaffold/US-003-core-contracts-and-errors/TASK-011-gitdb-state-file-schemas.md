@@ -1,6 +1,6 @@
 # TASK-011: Define `.gitdb/*` State File Schemas & Format Version Validator
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-003](./US-003-core-contracts-and-errors.md)
 - **Phase:** Phase 0 — Scaffold
 - **Blocked By:** `TASK-009`, `TASK-010`

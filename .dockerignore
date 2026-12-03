@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+**/dist
+**/dist-types
+coverage
+.git
+.env
+.env.*
+plan-docs
+docs
+tests
+examples
+assets
+*.tsbuildinfo
+.vite
+data
+tmp

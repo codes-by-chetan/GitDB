@@ -1,6 +1,6 @@
 # TASK-012: Implement GitHub REST Client Wrapper & Error Mapper
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-004](./US-004-github-api-provider.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `US-003`

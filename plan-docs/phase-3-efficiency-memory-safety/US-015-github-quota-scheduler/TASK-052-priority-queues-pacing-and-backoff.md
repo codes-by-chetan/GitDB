@@ -1,6 +1,6 @@
 # TASK-052: Implement Priority Queues, Anti-Starvation & Jittered Backoff
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-015](./US-015-github-quota-scheduler.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-051`

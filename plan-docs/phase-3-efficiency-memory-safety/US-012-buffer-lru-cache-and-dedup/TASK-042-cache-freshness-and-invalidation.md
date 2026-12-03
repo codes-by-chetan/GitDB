@@ -1,6 +1,6 @@
 # TASK-042: Implement Cache Freshness Policy & Write/Delete Invalidation
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-012](./US-012-buffer-lru-cache-and-dedup.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-041`

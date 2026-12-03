@@ -1,6 +1,6 @@
 # TASK-015: Implement HEAD/Health, Repo Management & `.gitdb/*` Control-Plane I/O
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-004](./US-004-github-api-provider.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `TASK-012`, `TASK-013`

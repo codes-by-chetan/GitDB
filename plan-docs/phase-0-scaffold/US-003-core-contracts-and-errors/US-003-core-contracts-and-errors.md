@@ -1,6 +1,6 @@
 # US-003: Core Domain Errors & StorageProvider Contract
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 0 — Scaffold
 - **Priority:** Critical (Wave 1 Foundation)
 - **Blocked By:** `US-001`
@@ -36,6 +36,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-009` | Define typed domain errors and public sanitization mapper | Pending | `packages/core/src/errors/*.ts` | [TASK-009](./TASK-009-domain-errors-and-sanitization.md) |
-| `TASK-010` | Define StorageProvider, CommitResult, and provider contracts | Pending | `packages/core/src/storage/provider.ts` | [TASK-010](./TASK-010-storage-provider-contracts.md) |
-| `TASK-011` | Define `.gitdb/*` state schemas and version validator | Pending | `packages/core/src/storage/repo-files.ts` | [TASK-011](./TASK-011-gitdb-state-file-schemas.md) |
+| `TASK-009` | Define typed domain errors and public sanitization mapper | Done | `packages/core/src/errors/*.ts` | [TASK-009](./TASK-009-domain-errors-and-sanitization.md) |
+| `TASK-010` | Define StorageProvider, CommitResult, and provider contracts | Done | `packages/core/src/storage/provider.ts` | [TASK-010](./TASK-010-storage-provider-contracts.md) |
+| `TASK-011` | Define `.gitdb/*` state schemas and version validator | Done | `packages/core/src/storage/repo-files.ts` | [TASK-011](./TASK-011-gitdb-state-file-schemas.md) |

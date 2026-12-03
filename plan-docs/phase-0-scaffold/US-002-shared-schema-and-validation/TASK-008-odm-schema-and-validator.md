@@ -1,6 +1,6 @@
 # TASK-008: Implement ODM `Schema` Definition, Serialization & Validator
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-002](./US-002-shared-schema-and-validation.md)
 - **Phase:** Phase 0 — Scaffold
 - **Blocked By:** `TASK-007`

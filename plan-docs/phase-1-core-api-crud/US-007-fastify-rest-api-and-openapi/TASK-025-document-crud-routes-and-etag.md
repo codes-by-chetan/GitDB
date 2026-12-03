@@ -1,6 +1,6 @@
-# TASK-025: Implement Document CRUD Routes, `ETag` & `If-Match`
+﻿# TASK-025: Implement Document CRUD Routes, `ETag` & `If-Match`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-007](./US-007-fastify-rest-api-and-openapi.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `TASK-023`, `US-005`

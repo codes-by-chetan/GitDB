@@ -1,6 +1,6 @@
 # TASK-009: Define Typed Domain Errors & Public Sanitization Mapper
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-003](./US-003-core-contracts-and-errors.md)
 - **Phase:** Phase 0 — Scaffold
 - **Blocked By:** `US-001`

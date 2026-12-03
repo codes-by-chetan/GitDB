@@ -1,6 +1,6 @@
-# US-007: Fastify REST API, Health Endpoints & OpenAPI
+﻿# US-007: Fastify REST API, Health Endpoints & OpenAPI
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Priority:** Critical (Wave 4 — Milestone 1 Gate)
 - **Blocked By:** `US-005`, `US-006`
@@ -37,7 +37,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-023` | Build Fastify factory, rate limiting, and health probes | Pending | `apps/server/src/app.ts`, `apps/server/src/routes/health.ts` | [TASK-023](./TASK-023-fastify-app-rate-limit-and-health.md) |
-| `TASK-024` | Implement collection and schema read routes | Pending | `apps/server/src/routes/collections.ts` | [TASK-024](./TASK-024-collection-and-schema-routes.md) |
-| `TASK-025` | Implement document CRUD routes, ETag, and If-Match | Pending | `apps/server/src/routes/documents.ts` | [TASK-025](./TASK-025-document-crud-routes-and-etag.md) |
-| `TASK-026` | Generate OpenAPI spec and Phase 1 integration test suite | Pending | `apps/server/src/openapi.ts`, `tests/integration/phase1-crud.test.ts` | [TASK-026](./TASK-026-openapi-and-phase1-integration-tests.md) |
+| `TASK-023` | Build Fastify factory, rate limiting, and health probes | Done | `apps/server/src/app.ts`, `apps/server/src/routes/health.ts` | [TASK-023](./TASK-023-fastify-app-rate-limit-and-health.md) |
+| `TASK-024` | Implement collection and schema read routes | Done | `apps/server/src/routes/collections.ts` | [TASK-024](./TASK-024-collection-and-schema-routes.md) |
+| `TASK-025` | Implement document CRUD routes, ETag, and If-Match | Done | `apps/server/src/routes/documents.ts` | [TASK-025](./TASK-025-document-crud-routes-and-etag.md) |
+| `TASK-026` | Generate OpenAPI spec and Phase 1 integration test suite | Done | `apps/server/src/openapi.ts`, `tests/integration/phase1-crud.test.ts` | [TASK-026](./TASK-026-openapi-and-phase1-integration-tests.md) |

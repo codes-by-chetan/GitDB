@@ -1,6 +1,6 @@
-# TASK-030: Write SDK Unit & Fastify-Backed Integration Tests
+﻿# TASK-030: Write SDK Unit & Fastify-Backed Integration Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-008](./US-008-client-sdk-odm.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `TASK-029`

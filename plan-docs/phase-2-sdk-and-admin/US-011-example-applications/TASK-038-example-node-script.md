@@ -1,6 +1,6 @@
-# TASK-038: Build `examples/node` Standalone Script Example
+﻿# TASK-038: Build `examples/node` Standalone Script Example
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-011](./US-011-example-applications.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `US-008`

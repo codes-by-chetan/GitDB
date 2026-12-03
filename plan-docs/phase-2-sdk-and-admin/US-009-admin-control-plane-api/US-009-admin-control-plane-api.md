@@ -1,6 +1,6 @@
-# US-009: Admin Control-Plane API Endpoints
+﻿# US-009: Admin Control-Plane API Endpoints
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Priority:** High (Wave 5 — Track B)
 - **Blocked By:** `US-006`, `US-007`
@@ -37,6 +37,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-031` | Implement admin auth, setup, and GitHub connection routes | Pending | `apps/server/src/routes/admin-auth.ts`, `admin-github.ts` | [TASK-031](./TASK-031-admin-setup-and-github-routes.md) |
-| `TASK-032` | Implement admin collections, schema, document, and API key routes | Pending | `apps/server/src/routes/admin-collections.ts`, `admin-keys.ts` | [TASK-032](./TASK-032-admin-collections-and-api-keys-routes.md) |
-| `TASK-033` | Implement memory settings, storage status, metrics, and logs routes | Pending | `apps/server/src/routes/admin-system.ts` | [TASK-033](./TASK-033-admin-memory-metrics-and-logs-routes.md) |
+| `TASK-031` | Implement admin auth, setup, and GitHub connection routes | Done | `apps/server/src/routes/admin-auth.ts`, `admin-github.ts` | [TASK-031](./TASK-031-admin-setup-and-github-routes.md) |
+| `TASK-032` | Implement admin collections, schema, document, and API key routes | Done | `apps/server/src/routes/admin-collections.ts`, `admin-keys.ts` | [TASK-032](./TASK-032-admin-collections-and-api-keys-routes.md) |
+| `TASK-033` | Implement memory settings, storage status, metrics, and logs routes | Done | `apps/server/src/routes/admin-system.ts` | [TASK-033](./TASK-033-admin-memory-metrics-and-logs-routes.md) |

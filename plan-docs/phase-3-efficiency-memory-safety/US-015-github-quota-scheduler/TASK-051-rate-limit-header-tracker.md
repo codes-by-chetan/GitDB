@@ -1,6 +1,6 @@
 # TASK-051: Implement Rate-Limit Header Tracker & Pacing
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-015](./US-015-github-quota-scheduler.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `US-004`, `US-005`

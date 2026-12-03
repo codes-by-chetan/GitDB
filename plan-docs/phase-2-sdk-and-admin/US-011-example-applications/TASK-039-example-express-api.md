@@ -1,6 +1,6 @@
-# TASK-039: Build `examples/express` Backend Integration Example
+﻿# TASK-039: Build `examples/express` Backend Integration Example
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-011](./US-011-example-applications.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `US-008`

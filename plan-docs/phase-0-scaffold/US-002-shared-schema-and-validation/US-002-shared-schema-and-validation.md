@@ -1,6 +1,6 @@
 # US-002: Shared Schema Package, ID/Path Validation & Security Guards
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 0 — Scaffold
 - **Priority:** Critical (Wave 1 Foundation)
 - **Blocked By:** `US-001`
@@ -39,7 +39,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-005` | Implement ObjectId generation and validation | Pending | `packages/schema/src/object-id.ts` | [TASK-005](./TASK-005-objectid-generation-and-validation.md) |
-| `TASK-006` | Implement deterministic path derivation and collection validation | Pending | `packages/schema/src/paths.ts` | [TASK-006](./TASK-006-path-derivation-and-collection-allowlist.md) |
-| `TASK-007` | Implement prototype-pollution, depth, size, and reserved-field guards | Pending | `packages/schema/src/guards.ts` | [TASK-007](./TASK-007-payload-guards-and-reserved-fields.md) |
-| `TASK-008` | Implement ODM Schema definition, JSON serialization, and validator | Pending | `packages/schema/src/schema.ts`, `packages/schema/src/validator.ts` | [TASK-008](./TASK-008-odm-schema-and-validator.md) |
+| `TASK-005` | Implement ObjectId generation and validation | Done | `packages/schema/src/object-id.ts` | [TASK-005](./TASK-005-objectid-generation-and-validation.md) |
+| `TASK-006` | Implement deterministic path derivation and collection validation | Done | `packages/schema/src/paths.ts` | [TASK-006](./TASK-006-path-derivation-and-collection-allowlist.md) |
+| `TASK-007` | Implement prototype-pollution, depth, size, and reserved-field guards | Done | `packages/schema/src/guards.ts` | [TASK-007](./TASK-007-payload-guards-and-reserved-fields.md) |
+| `TASK-008` | Implement ODM Schema definition, JSON serialization, and validator | Done | `packages/schema/src/schema.ts`, `packages/schema/src/validator.ts` | [TASK-008](./TASK-008-odm-schema-and-validator.md) |

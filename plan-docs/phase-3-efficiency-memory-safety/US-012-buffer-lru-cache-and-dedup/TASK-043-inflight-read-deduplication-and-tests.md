@@ -1,6 +1,6 @@
 # TASK-043: Implement In-Flight Read Deduplication & Cache Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-012](./US-012-buffer-lru-cache-and-dedup.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-041`, `TASK-042`

@@ -1,6 +1,6 @@
 # TASK-002: Configure ESLint, Prettier & Vitest Workspace
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-001](./US-001-monorepo-workspace-and-ci.md)
 - **Phase:** Phase 0 — Scaffold
 - **Blocked By:** `TASK-001`

@@ -1,6 +1,6 @@
-# TASK-029: Implement `GitDB`, `Model` CRUD & Collision-Free Revision Metadata
+﻿# TASK-029: Implement `GitDB`, `Model` CRUD & Collision-Free Revision Metadata
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-008](./US-008-client-sdk-odm.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `TASK-027`, `TASK-028`, `US-002`

@@ -1,6 +1,6 @@
-# TASK-044: Implement `BoundedMetadataIndex` with Compact Binary SHAs
+﻿# TASK-044: Implement `BoundedMetadataIndex` with Compact Binary SHAs
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-013](./US-013-bounded-metadata-and-change-detection.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `US-012`

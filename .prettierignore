@@ -1,0 +1,12 @@
+dist
+dist-types
+node_modules
+coverage
+*.tsbuildinfo
+pnpm-lock.yaml
+assets
+plan-docs
+docs
+README.md
+AGENTS.md
+CONTRIBUTING.md

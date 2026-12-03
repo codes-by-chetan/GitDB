@@ -1,0 +1,37 @@
+{
+  "name": "gitdb-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
+    "dev:server": "pnpm --filter @gitdb/server dev",
+    "dev:admin": "pnpm --filter @gitdb/admin dev",
+    "start": "node --env-file-if-exists=.env apps/server/dist/launcher.js",
+    "build": "pnpm exec tsc -b && pnpm --filter @gitdb/admin build",
+    "typecheck": "pnpm exec tsc -b && pnpm exec tsc -p tsconfig.test.json --noEmit",
+    "clean": "pnpm exec tsc -b --clean",
+    "lint": "pnpm exec eslint .",
+    "format": "pnpm exec prettier --write .",
+    "format:check": "pnpm exec prettier --check .",
+    "test": "pnpm exec vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.16.0",
+    "@gitdb/client": "workspace:*",
+    "@gitdb/core": "workspace:*",
+    "@gitdb/provider-github": "workspace:*",
+    "@gitdb/provider-local-git": "workspace:*",
+    "@gitdb/schema": "workspace:*",
+    "@types/node": "^22.10.0",
+    "eslint": "^9.16.0",
+    "prettier": "^3.4.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,6 +1,6 @@
 # US-017: Safe Git CLI Subprocess Wrapper
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`, v1.x)
 - **Priority:** Medium (Wave 6 — Track B)
 - **Blocked By:** `US-003`, `US-014`
@@ -36,6 +36,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-058` | Implement `spawn`/`execFile` Git runner with timeouts and buffer caps | Pending | `packages/provider-local-git/src/git-runner.ts` | [TASK-058](./TASK-058-git-cli-spawn-runner.md) |
-| `TASK-059` | Implement askpass credential injection, SSRF, and path/hook security | Pending | `packages/provider-local-git/src/git-security.ts` | [TASK-059](./TASK-059-askpass-ssrf-and-path-security.md) |
-| `TASK-060` | Integrate MemoryPlanner pack memory flags and wrapper tests | Pending | `packages/provider-local-git/tests/git-runner.test.ts` | [TASK-060](./TASK-060-git-pack-memory-flags-and-tests.md) |
+| `TASK-058` | Implement `spawn`/`execFile` Git runner with timeouts and buffer caps | Done | `packages/provider-local-git/src/git-runner.ts` | [TASK-058](./TASK-058-git-cli-spawn-runner.md) |
+| `TASK-059` | Implement askpass credential injection, SSRF, and path/hook security | Done | `packages/provider-local-git/src/git-security.ts` | [TASK-059](./TASK-059-askpass-ssrf-and-path-security.md) |
+| `TASK-060` | Integrate MemoryPlanner pack memory flags and wrapper tests | Done | `packages/provider-local-git/tests/git-runner.test.ts` | [TASK-060](./TASK-060-git-pack-memory-flags-and-tests.md) |

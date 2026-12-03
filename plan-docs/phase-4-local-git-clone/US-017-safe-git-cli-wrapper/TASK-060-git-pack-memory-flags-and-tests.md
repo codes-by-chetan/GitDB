@@ -1,6 +1,6 @@
 # TASK-060: Integrate `MemoryPlanner` Git Pack Limits & Wrapper Security Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-017](./US-017-safe-git-cli-wrapper.md)
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`)
 - **Blocked By:** `TASK-058`, `TASK-059`, `US-014`

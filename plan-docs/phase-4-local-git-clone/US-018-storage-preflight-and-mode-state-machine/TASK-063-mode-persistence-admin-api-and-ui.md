@@ -1,6 +1,6 @@
 # TASK-063: Persist Mode State & Wire Admin Storage Engine API & UI
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-018](./US-018-storage-preflight-and-mode-state-machine.md)
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`)
 - **Blocked By:** `TASK-062`

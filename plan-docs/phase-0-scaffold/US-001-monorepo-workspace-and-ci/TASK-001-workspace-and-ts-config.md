@@ -1,6 +1,6 @@
 # TASK-001: Initialize pnpm Workspaces & TypeScript Project References
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-001](./US-001-monorepo-workspace-and-ci.md)
 - **Phase:** Phase 0 — Scaffold
 - **Blocked By:** None

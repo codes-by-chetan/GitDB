@@ -1,0 +1,389 @@
+import {
+  DEFAULT_COLLECTIONS_ROOT,
+  DEFAULT_MAX_DOCUMENT_BYTES,
+  DEFAULT_MAX_NESTING_DEPTH,
+  sanitizePayload,
+  validateCollectionsRoot,
+  type DocumentLayout,
+  type SerializedSchema,
+} from '@gitdb/schema';
+import { ConfigurationError } from '../errors/domain-error.js';
+import type { StorageMode } from './provider.js';
+
+export const REPO_FORMAT_VERSION = 1 as const;
+export const SETTINGS_VERSION = 1 as const;
+export const AUTH_FILE_VERSION = 1 as const;
+export const SECRETS_FILE_VERSION = 1 as const;
+
+export const MIN_MEMORY_CAP_MB = 256;
+
+export const CONTROL_PLANE_PATHS = {
+  CONFIG: '.gitdb/config.json',
+  SETTINGS: '.gitdb/settings.json',
+  AUTH: '.gitdb/auth.json',
+  SECRETS: '.gitdb/secrets.enc.json',
+  SCHEMAS_DIR: '.gitdb/schemas',
+} as const;
+
+export type MemoryProfileMode = 'constrained' | 'auto' | 'capped';
+export type CacheFreshnessPolicy = 'bounded-ttl' | 'manual-refresh' | 'verify-head';
+
+export interface RepoConfigFile {
+  formatVersion: 1;
+  idType: 'objectid';
+  documentLayout: DocumentLayout;
+  collectionsRoot: string;
+}
+
+export interface MemorySettings {
+  mode: MemoryProfileMode;
+  userCapMb?: number | undefined;
+}
+
+export interface CacheSettings {
+  freshnessPolicy: CacheFreshnessPolicy;
+  ttlMs: number;
+}
+
+export interface SyncSettings {
+  fetchIntervalMs: number;
+}
+
+export interface RateLimitSettings {
+  maxConcurrent: number;
+  writePacingMs: number;
+}
+
+export interface ServerLimitsSettings {
+  maxDocumentBytes: number;
+  maxNestingDepth: number;
+  defaultListLimit: number;
+  maxListLimit: number;
+  requireIfMatch: boolean;
+}
+
+export interface ServerTimeoutsSettings {
+  requestTimeoutMs: number;
+  lockWaitTimeoutMs: number;
+  shutdownGraceMs: number;
+}
+
+export interface RepoSettingsFile {
+  version: 1;
+  desiredMode: StorageMode;
+  memory: MemorySettings;
+  cache: CacheSettings;
+  sync: SyncSettings;
+  rateLimit: RateLimitSettings;
+  limits: ServerLimitsSettings;
+  timeouts: ServerTimeoutsSettings;
+}
+
+export interface RepoApiKeyRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  hash: string;
+  scopes: string[];
+  collections?: string[] | undefined;
+  createdAt: string;
+  revokedAt?: string | undefined;
+  expiresAt?: string | undefined;
+}
+
+export interface RepoAuthFile {
+  version: 1;
+  admin: {
+    username: string;
+    passwordHash: string;
+    updatedAt: string;
+  };
+  apiKeys: RepoApiKeyRecord[];
+}
+
+export interface RepoEncryptedSecretsFile {
+  version: 1;
+  algorithm: 'aes-256-gcm';
+  iv: string;
+  tag: string;
+  ciphertext: string;
+  updatedAt: string;
+}
+
+export interface RepoSchemaFile {
+  collection: string;
+  schema: SerializedSchema;
+  updatedAt: string;
+}
+
+const DISALLOWED_CONFIG_KEYS = new Set([
+  'pat',
+  'githubpat',
+  'token',
+  'apikey',
+  'encryptionkey',
+  'password',
+  'passwordhash',
+  'secret',
+]);
+
+/**
+ * Asserts no secret-bearing key names appear anywhere in non-secret config/settings objects.
+ */
+export function assertNoSecretKeysInConfig(value: unknown, path = '$'): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, idx) => assertNoSecretKeysInConfig(item, `${path}[${idx}]`));
+    return;
+  }
+  if (typeof value === 'object' && value !== null) {
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (DISALLOWED_CONFIG_KEYS.has(key.toLowerCase())) {
+        throw new ConfigurationError(
+          `Disallowed secret field "${key}" found in non-secret repository config at "${path}".`
+        );
+      }
+      assertNoSecretKeysInConfig(val, `${path}.${key}`);
+    }
+  }
+}
+
+export function createDefaultRepoConfig(
+  layout: DocumentLayout = 'sha256-prefix-1x2'
+): RepoConfigFile {
+  return {
+    formatVersion: REPO_FORMAT_VERSION,
+    idType: 'objectid',
+    documentLayout: layout,
+    collectionsRoot: DEFAULT_COLLECTIONS_ROOT,
+  };
+}
+
+export function createDefaultRepoSettings(): RepoSettingsFile {
+  return {
+    version: SETTINGS_VERSION,
+    desiredMode: 'github-api',
+    memory: {
+      mode: 'constrained',
+    },
+    cache: {
+      freshnessPolicy: 'bounded-ttl',
+      ttlMs: 60_000,
+    },
+    sync: {
+      fetchIntervalMs: 60_000,
+    },
+    rateLimit: {
+      maxConcurrent: 4,
+      writePacingMs: 0,
+    },
+    limits: {
+      maxDocumentBytes: DEFAULT_MAX_DOCUMENT_BYTES,
+      maxNestingDepth: DEFAULT_MAX_NESTING_DEPTH,
+      defaultListLimit: 20,
+      maxListLimit: 100,
+      requireIfMatch: true,
+    },
+    timeouts: {
+      requestTimeoutMs: 15_000,
+      lockWaitTimeoutMs: 10_000,
+      shutdownGraceMs: 45_000,
+    },
+  };
+}
+
+/**
+ * Validates `.gitdb/config.json` format version, layout, ID type, and path safety.
+ */
+export function validateRepoConfig(raw: unknown): RepoConfigFile {
+  let clean: Record<string, unknown>;
+  try {
+    clean = sanitizePayload(raw);
+  } catch (err) {
+    throw new ConfigurationError('Invalid .gitdb/config.json payload.', undefined, err);
+  }
+
+  assertNoSecretKeysInConfig(clean);
+
+  if (clean['formatVersion'] !== REPO_FORMAT_VERSION) {
+    throw new ConfigurationError(
+      `Unsupported .gitdb/config.json formatVersion: ${String(clean['formatVersion'])}.`
+    );
+  }
+
+  if (clean['idType'] !== 'objectid') {
+    throw new ConfigurationError(`Unsupported idType: ${String(clean['idType'])}.`);
+  }
+
+  const layout = clean['documentLayout'];
+  if (layout !== 'sha256-prefix-1x2' && layout !== 'sha256-prefix-2x2') {
+    throw new ConfigurationError(`Unsupported documentLayout: ${String(layout)}.`);
+  }
+
+  const rawRoot = clean['collectionsRoot'];
+  if (typeof rawRoot !== 'string') {
+    throw new ConfigurationError('collectionsRoot must be a string.');
+  }
+
+  let collectionsRoot: string;
+  try {
+    collectionsRoot = validateCollectionsRoot(rawRoot);
+  } catch (err) {
+    throw new ConfigurationError('Invalid collectionsRoot in .gitdb/config.json.', undefined, err);
+  }
+
+  return {
+    formatVersion: REPO_FORMAT_VERSION,
+    idType: 'objectid',
+    documentLayout: layout,
+    collectionsRoot,
+  };
+}
+
+function asPositiveInt(value: unknown, fallback: number, name: string, min = 1): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
+    throw new ConfigurationError(`Invalid settings value for "${name}".`);
+  }
+  return value;
+}
+
+/**
+ * Validates and fills safe defaults for `.gitdb/settings.json`.
+ */
+export function validateRepoSettings(raw: unknown): RepoSettingsFile {
+  let clean: Record<string, unknown>;
+  try {
+    clean = sanitizePayload(raw);
+  } catch (err) {
+    throw new ConfigurationError('Invalid .gitdb/settings.json payload.', undefined, err);
+  }
+
+  assertNoSecretKeysInConfig(clean);
+
+  if (clean['version'] !== SETTINGS_VERSION) {
+    throw new ConfigurationError(
+      `Unsupported .gitdb/settings.json version: ${String(clean['version'])}.`
+    );
+  }
+
+  const defaults = createDefaultRepoSettings();
+  const desiredMode = clean['desiredMode'] ?? defaults.desiredMode;
+  if (desiredMode !== 'github-api' && desiredMode !== 'local-git') {
+    throw new ConfigurationError(`Invalid desiredMode: ${JSON.stringify(desiredMode)}.`);
+  }
+
+  const rawMemory = (clean['memory'] ?? {}) as Record<string, unknown>;
+  const memMode = rawMemory['mode'] ?? defaults.memory.mode;
+  if (memMode !== 'constrained' && memMode !== 'auto' && memMode !== 'capped') {
+    throw new ConfigurationError(`Invalid memory.mode: ${JSON.stringify(memMode)}.`);
+  }
+
+  let userCapMb: number | undefined;
+  if (rawMemory['userCapMb'] !== undefined) {
+    userCapMb = asPositiveInt(rawMemory['userCapMb'], 512, 'memory.userCapMb', MIN_MEMORY_CAP_MB);
+  } else if (memMode === 'capped') {
+    throw new ConfigurationError('memory.userCapMb is required when memory.mode is "capped".');
+  }
+
+  const rawCache = (clean['cache'] ?? {}) as Record<string, unknown>;
+  const freshnessPolicy = rawCache['freshnessPolicy'] ?? defaults.cache.freshnessPolicy;
+  if (
+    freshnessPolicy !== 'bounded-ttl' &&
+    freshnessPolicy !== 'manual-refresh' &&
+    freshnessPolicy !== 'verify-head'
+  ) {
+    throw new ConfigurationError(
+      `Invalid cache.freshnessPolicy: ${JSON.stringify(freshnessPolicy)}.`
+    );
+  }
+
+  const rawSync = (clean['sync'] ?? {}) as Record<string, unknown>;
+  const rawRate = (clean['rateLimit'] ?? {}) as Record<string, unknown>;
+  const rawLimits = (clean['limits'] ?? {}) as Record<string, unknown>;
+  const rawTimeouts = (clean['timeouts'] ?? {}) as Record<string, unknown>;
+
+  return {
+    version: SETTINGS_VERSION,
+    desiredMode,
+    memory: {
+      mode: memMode,
+      ...(userCapMb !== undefined ? { userCapMb } : {}),
+    },
+    cache: {
+      freshnessPolicy,
+      ttlMs: asPositiveInt(rawCache['ttlMs'], defaults.cache.ttlMs, 'cache.ttlMs', 0),
+    },
+    sync: {
+      fetchIntervalMs: asPositiveInt(
+        rawSync['fetchIntervalMs'],
+        defaults.sync.fetchIntervalMs,
+        'sync.fetchIntervalMs',
+        1_000
+      ),
+    },
+    rateLimit: {
+      maxConcurrent: asPositiveInt(
+        rawRate['maxConcurrent'],
+        defaults.rateLimit.maxConcurrent,
+        'rateLimit.maxConcurrent',
+        1
+      ),
+      writePacingMs: asPositiveInt(
+        rawRate['writePacingMs'],
+        defaults.rateLimit.writePacingMs,
+        'rateLimit.writePacingMs',
+        0
+      ),
+    },
+    limits: {
+      maxDocumentBytes: asPositiveInt(
+        rawLimits['maxDocumentBytes'],
+        defaults.limits.maxDocumentBytes,
+        'limits.maxDocumentBytes',
+        1024
+      ),
+      maxNestingDepth: asPositiveInt(
+        rawLimits['maxNestingDepth'],
+        defaults.limits.maxNestingDepth,
+        'limits.maxNestingDepth',
+        1
+      ),
+      defaultListLimit: asPositiveInt(
+        rawLimits['defaultListLimit'],
+        defaults.limits.defaultListLimit,
+        'limits.defaultListLimit',
+        1
+      ),
+      maxListLimit: asPositiveInt(
+        rawLimits['maxListLimit'],
+        defaults.limits.maxListLimit,
+        'limits.maxListLimit',
+        1
+      ),
+      requireIfMatch:
+        typeof rawLimits['requireIfMatch'] === 'boolean'
+          ? rawLimits['requireIfMatch']
+          : defaults.limits.requireIfMatch,
+    },
+    timeouts: {
+      requestTimeoutMs: asPositiveInt(
+        rawTimeouts['requestTimeoutMs'],
+        defaults.timeouts.requestTimeoutMs,
+        'timeouts.requestTimeoutMs',
+        500
+      ),
+      lockWaitTimeoutMs: asPositiveInt(
+        rawTimeouts['lockWaitTimeoutMs'],
+        defaults.timeouts.lockWaitTimeoutMs,
+        'timeouts.lockWaitTimeoutMs',
+        100
+      ),
+      shutdownGraceMs: asPositiveInt(
+        rawTimeouts['shutdownGraceMs'],
+        defaults.timeouts.shutdownGraceMs,
+        'timeouts.shutdownGraceMs',
+        1_000
+      ),
+    },
+  };
+}

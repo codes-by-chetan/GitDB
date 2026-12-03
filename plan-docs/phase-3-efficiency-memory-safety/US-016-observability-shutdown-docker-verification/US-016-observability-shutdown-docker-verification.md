@@ -1,6 +1,6 @@
 # US-016: Observability, Graceful Shutdown, Docker & V1 Release Verification
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 3 — Efficiency, Memory Management & Operational Safety
 - **Priority:** Critical (Wave 6 — Milestone 3 / V1 Acceptance Gate)
 - **Blocked By:** `US-007`, `US-009`, `US-010`, `US-014`, `US-015`
@@ -38,7 +38,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-054` | Implement structured logging, redaction, and Section 19 metrics | Pending | `apps/server/src/lifecycle/metrics.ts`, `logger.ts` | [TASK-054](./TASK-054-structured-logging-and-metrics-registry.md) |
-| `TASK-055` | Implement SIGTERM/SIGINT graceful shutdown coordinator | Pending | `apps/server/src/lifecycle/shutdown.ts`, `tests/integration/shutdown.test.ts` | [TASK-055](./TASK-055-graceful-shutdown-coordinator.md) |
-| `TASK-056` | Create production multi-stage Dockerfile and Compose config | Pending | `Dockerfile`, `docker/compose.yml`, `.dockerignore` | [TASK-056](./TASK-056-production-dockerfile-and-compose.md) |
-| `TASK-057` | Execute v1 security, memory-envelope, E2E tests, and ops docs | Pending | `tests/security/*`, `tests/e2e/*`, `docs/OPERATIONS.md` | [TASK-057](./TASK-057-v1-security-perf-and-e2e-verification.md) |
+| `TASK-054` | Implement structured logging, redaction, and Section 19 metrics | Done | `apps/server/src/lifecycle/metrics.ts`, `logger.ts` | [TASK-054](./TASK-054-structured-logging-and-metrics-registry.md) |
+| `TASK-055` | Implement SIGTERM/SIGINT graceful shutdown coordinator | Done | `apps/server/src/lifecycle/shutdown.ts`, `tests/integration/shutdown.test.ts` | [TASK-055](./TASK-055-graceful-shutdown-coordinator.md) |
+| `TASK-056` | Create production multi-stage Dockerfile and Compose config | Done | `Dockerfile`, `docker/compose.yml`, `.dockerignore` | [TASK-056](./TASK-056-production-dockerfile-and-compose.md) |
+| `TASK-057` | Execute v1 security, memory-envelope, E2E tests, and ops docs | Done | `tests/security/*`, `tests/e2e/*`, `docs/OPERATIONS.md` | [TASK-057](./TASK-057-v1-security-perf-and-e2e-verification.md) |

@@ -1,6 +1,6 @@
 # US-005: Concurrency Locks & Single-Repo Commit Coordinator
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Priority:** Critical (Wave 2)
 - **Blocked By:** `US-003`
@@ -37,6 +37,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-016` | Implement per-document async lock manager with timeouts | Pending | `packages/core/src/concurrency/doc-locks.ts` | [TASK-016](./TASK-016-per-document-async-locks.md) |
-| `TASK-017` | Implement single-repository commit coordinator | Pending | `packages/core/src/concurrency/repo-coordinator.ts` | [TASK-017](./TASK-017-repo-commit-coordinator.md) |
-| `TASK-018` | Implement core CRUD engine and crash/timeout reconciliation | Pending | `packages/core/src/engine.ts`, `packages/core/src/documents/*.ts` | [TASK-018](./TASK-018-core-crud-engine-and-reconciliation.md) |
+| `TASK-016` | Implement per-document async lock manager with timeouts | Done | `packages/core/src/concurrency/doc-locks.ts` | [TASK-016](./TASK-016-per-document-async-locks.md) |
+| `TASK-017` | Implement single-repository commit coordinator | Done | `packages/core/src/concurrency/repo-coordinator.ts` | [TASK-017](./TASK-017-repo-commit-coordinator.md) |
+| `TASK-018` | Implement core CRUD engine and crash/timeout reconciliation | Done | `packages/core/src/engine.ts`, `packages/core/src/documents/*.ts` | [TASK-018](./TASK-018-core-crud-engine-and-reconciliation.md) |

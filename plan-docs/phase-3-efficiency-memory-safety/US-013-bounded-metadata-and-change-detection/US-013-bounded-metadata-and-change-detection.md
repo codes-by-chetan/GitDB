@@ -1,6 +1,6 @@
-# US-013: Bounded Metadata Index & Hierarchical Change Detection
+﻿# US-013: Bounded Metadata Index & Hierarchical Change Detection
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 3 — Efficiency, Memory Management & Operational Safety
 - **Priority:** High (Wave 4 — Track B)
 - **Blocked By:** `US-004`, `US-012`
@@ -36,6 +36,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-044` | Implement `BoundedMetadataIndex` with binary SHA storage | Pending | `packages/core/src/repository-state/bounded-index.ts` | [TASK-044](./TASK-044-bounded-metadata-index.md) |
-| `TASK-045` | Implement `RepositoryState` tracker and hierarchical diff engine | Pending | `packages/core/src/repository-state/tracker.ts` | [TASK-045](./TASK-045-hierarchical-change-detection-and-graphql-hook.md) |
-| `TASK-046` | Write metadata unit tests and 1k–10k traversal benchmarks | Pending | `packages/core/tests/repository-state.test.ts` | [TASK-046](./TASK-046-metadata-unit-and-traversal-tests.md) |
+| `TASK-044` | Implement `BoundedMetadataIndex` with binary SHA storage | Done | `packages/core/src/repository-state/bounded-index.ts` | [TASK-044](./TASK-044-bounded-metadata-index.md) |
+| `TASK-045` | Implement `RepositoryState` tracker and hierarchical diff engine | Done | `packages/core/src/repository-state/tracker.ts` | [TASK-045](./TASK-045-hierarchical-change-detection-and-graphql-hook.md) |
+| `TASK-046` | Write metadata unit tests and 1k–10k traversal benchmarks | Done | `packages/core/tests/repository-state.test.ts` | [TASK-046](./TASK-046-metadata-unit-and-traversal-tests.md) |

@@ -1,6 +1,6 @@
-# TASK-026: Generate OpenAPI Spec & Phase 1 Integration Test Suite
+﻿# TASK-026: Generate OpenAPI Spec & Phase 1 Integration Test Suite
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-007](./US-007-fastify-rest-api-and-openapi.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `TASK-024`, `TASK-025`

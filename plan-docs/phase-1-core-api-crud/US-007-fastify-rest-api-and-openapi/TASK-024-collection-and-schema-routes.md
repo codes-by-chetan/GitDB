@@ -1,6 +1,6 @@
-# TASK-024: Implement Collection & Schema Read Routes
+﻿# TASK-024: Implement Collection & Schema Read Routes
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-007](./US-007-fastify-rest-api-and-openapi.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `TASK-023`

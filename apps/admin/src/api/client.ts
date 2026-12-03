@@ -1,0 +1,171 @@
+export interface SetupStateSummary {
+  needsAdminPassword: boolean;
+  isBootstrapActive: boolean;
+  hasEnvPat: boolean;
+  hasPat: boolean;
+  maskedPat: string | null;
+  hasRepo: boolean;
+  repository: string | null;
+  owner: string | null;
+  repo: string | null;
+  branch: string | null;
+  privateRepo: boolean | null;
+  lifecycleState: 'booting' | 'awaiting-github-setup' | 'ready' | 'degraded' | 'draining';
+}
+
+export interface SessionStateResponse {
+  authenticated: boolean;
+  user?: string;
+  csrfToken?: string;
+  setupState: SetupStateSummary;
+}
+
+export interface RepositorySummaryDto {
+  owner: string;
+  name: string;
+  fullName: string;
+  private: boolean;
+  defaultBranch: string;
+  permissions: { pull: boolean; push: boolean; admin: boolean };
+}
+
+export interface ApiKeySummaryDto {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  collections?: string[];
+  createdAt: string;
+  revokedAt?: string;
+  expiresAt?: string;
+}
+
+export interface MemoryStatusDto {
+  profile: 'constrained' | 'auto' | 'capped';
+  userCapMb: number | null;
+  hardwareCeilingMb: number;
+  availableHeadroomMb: number;
+  effectiveCeilingMb: number;
+  restartRequired: boolean;
+  workerHeapLimitMb: number;
+  targetWorkerHeapMb: number;
+  currentUsage: {
+    rssMb: number;
+    heapUsedMb: number;
+    externalMb: number;
+    arrayBuffersMb: number;
+  };
+  partitions: {
+    baselineMb: number;
+    gitReserveMb: number;
+    buffersMb: number;
+    cacheMb: number;
+    metadataMb: number;
+    workingTargetMb: number;
+    gitPackWindowMemoryMb: number;
+    gitPackSizeLimitMb: number;
+    gitDeltaBaseCacheLimitMb: number;
+  };
+  pressure: {
+    level: 'normal' | 'soft' | 'critical';
+    rssRatio: number;
+    pressureEvictionsTotal: number;
+    shedNonEssentialReads: boolean;
+  };
+}
+
+export interface RepoSettingsDto {
+  version: 1;
+  desiredMode: 'github-api' | 'local-git';
+  memory: {
+    mode: 'constrained' | 'auto' | 'capped';
+    userCapMb?: number;
+  };
+  cache: {
+    freshnessPolicy: 'bounded-ttl' | 'manual-refresh' | 'verify-head';
+    ttlMs: number;
+  };
+  sync: {
+    fetchIntervalMs: number;
+  };
+  rateLimit: {
+    maxConcurrent: number;
+    writePacingMs: number;
+  };
+  limits: {
+    maxDocumentBytes: number;
+    maxNestingDepth: number;
+    defaultListLimit: number;
+    maxListLimit: number;
+    requireIfMatch: boolean;
+  };
+  timeouts: {
+    requestTimeoutMs: number;
+    lockWaitTimeoutMs: number;
+    shutdownGraceMs: number;
+  };
+}
+
+export class AdminApiError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let inMemoryCsrfToken: string | undefined;
+
+export function setCsrfToken(token: string | undefined): void {
+  inMemoryCsrfToken = token;
+}
+
+export async function adminFetch<T>(
+  path: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {}
+): Promise<T> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...options.headers,
+  };
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (method !== 'GET' && inMemoryCsrfToken) {
+    headers['X-CSRF-Token'] = inMemoryCsrfToken;
+  }
+
+  const res = await fetch(path, {
+    method,
+    credentials: 'include',
+    headers,
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+  });
+
+  if (!res.ok) {
+    let msg = `Request failed (${res.status})`;
+    let code = 'HTTP_ERROR';
+    try {
+      const parsed = (await res.json()) as {
+        error?: { message?: string; code?: string };
+      };
+      if (parsed.error?.message) msg = parsed.error.message;
+      if (parsed.error?.code) code = parsed.error.code;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new AdminApiError(msg, res.status, code);
+  }
+
+  return (await res.json()) as T;
+}

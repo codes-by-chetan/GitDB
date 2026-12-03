@@ -1,6 +1,6 @@
-# TASK-036: Build Overview, Collections & API Access Pages
+﻿# TASK-036: Build Overview, Collections & API Access Pages
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-010](./US-010-react-admin-dashboard.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `TASK-034`

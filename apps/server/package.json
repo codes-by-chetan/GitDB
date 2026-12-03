@@ -1,0 +1,25 @@
+{
+  "name": "@gitdb/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/main.js",
+  "types": "./dist/main.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "tsc -b && node --env-file-if-exists=../../.env --watch ./dist/main.js",
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "start": "node --env-file-if-exists=../../.env ./dist/launcher.js"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@gitdb/core": "workspace:*",
+    "@gitdb/provider-github": "workspace:*",
+    "@gitdb/provider-local-git": "workspace:*",
+    "@gitdb/schema": "workspace:*",
+    "fastify": "^5.12.8"
+  }
+}
