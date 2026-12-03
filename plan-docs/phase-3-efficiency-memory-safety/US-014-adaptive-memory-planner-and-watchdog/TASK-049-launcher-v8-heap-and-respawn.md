@@ -1,6 +1,6 @@
-# TASK-049: Implement `launcher.ts` V8 `--max-old-space-size` Supervisor & Respawn
+﻿# TASK-049: Implement `launcher.ts` V8 `--max-old-space-size` Supervisor & Respawn
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-014](./US-014-adaptive-memory-planner-and-watchdog.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-048`

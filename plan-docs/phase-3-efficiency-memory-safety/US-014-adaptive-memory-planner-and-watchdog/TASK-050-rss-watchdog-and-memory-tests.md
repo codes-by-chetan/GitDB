@@ -1,6 +1,6 @@
-# TASK-050: Implement RSS Pressure Watchdog & Memory Stress Tests
+﻿# TASK-050: Implement RSS Pressure Watchdog & Memory Stress Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-014](./US-014-adaptive-memory-planner-and-watchdog.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-048`, `TASK-049`

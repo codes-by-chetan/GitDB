@@ -1,6 +1,6 @@
-# US-008: Mongoose-Inspired TypeScript Client SDK
+﻿# US-008: Mongoose-Inspired TypeScript Client SDK
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Priority:** High (Wave 5 — Track A)
 - **Blocked By:** `US-002`, `US-003`, `US-007`
@@ -36,7 +36,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-027` | Implement SDK HTTP transport, timeouts, AbortSignal, and safe read retries | Pending | `packages/client/src/http.ts` | [TASK-027](./TASK-027-sdk-http-transport-and-retries.md) |
-| `TASK-028` | Implement typed SDK error hierarchy and response parser | Pending | `packages/client/src/errors.ts` | [TASK-028](./TASK-028-sdk-typed-errors.md) |
-| `TASK-029` | Implement `GitDB` class, `Model` CRUD, and collision-free revision shape | Pending | `packages/client/src/gitdb.ts`, `packages/client/src/model.ts` | [TASK-029](./TASK-029-sdk-models-schemas-and-revisions.md) |
-| `TASK-030` | Write SDK unit and Fastify-backed integration tests | Pending | `packages/client/tests/*.test.ts` | [TASK-030](./TASK-030-sdk-unit-and-integration-tests.md) |
+| `TASK-027` | Implement SDK HTTP transport, timeouts, AbortSignal, and safe read retries | Done | `packages/client/src/http.ts` | [TASK-027](./TASK-027-sdk-http-transport-and-retries.md) |
+| `TASK-028` | Implement typed SDK error hierarchy and response parser | Done | `packages/client/src/errors.ts` | [TASK-028](./TASK-028-sdk-typed-errors.md) |
+| `TASK-029` | Implement `GitDB` class, `Model` CRUD, and collision-free revision shape | Done | `packages/client/src/gitdb.ts`, `packages/client/src/model.ts` | [TASK-029](./TASK-029-sdk-models-schemas-and-revisions.md) |
+| `TASK-030` | Write SDK unit and Fastify-backed integration tests | Done | `packages/client/tests/*.test.ts` | [TASK-030](./TASK-030-sdk-unit-and-integration-tests.md) |

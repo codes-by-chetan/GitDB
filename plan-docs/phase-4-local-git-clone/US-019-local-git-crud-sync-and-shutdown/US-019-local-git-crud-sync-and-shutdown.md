@@ -1,6 +1,6 @@
 # US-019: Local-Git CRUD Provider, Sync Coordinator & Shutdown Drain
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`, v1.x)
 - **Priority:** Medium (Wave 7 — Milestone 4 Gate)
 - **Blocked By:** `US-016`, `US-017`, `US-018`
@@ -38,6 +38,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-064` | Implement `LocalGitStorageProvider` CRUD and remote-confirmed push | Pending | `packages/provider-local-git/src/provider.ts` | [TASK-064](./TASK-064-local-git-storage-provider.md) |
-| `TASK-065` | Implement periodic/manual Sync Coordinator and conflict reconciliation | Pending | `packages/core/src/sync/sync-coordinator.ts` | [TASK-065](./TASK-065-sync-coordinator-and-reconciliation.md) |
-| `TASK-066` | Wire SIGTERM final push, Sync Manager API/UI, and Phase 4 E2E tests | Pending | `apps/server/src/routes/admin-sync.ts`, `apps/admin/src/pages/SyncPage.tsx`, `tests/` | [TASK-066](./TASK-066-sigterm-final-push-sync-ui-and-e2e-tests.md) |
+| `TASK-064` | Implement `LocalGitStorageProvider` CRUD and remote-confirmed push | Done | `packages/provider-local-git/src/provider.ts` | [TASK-064](./TASK-064-local-git-storage-provider.md) |
+| `TASK-065` | Implement periodic/manual Sync Coordinator and conflict reconciliation | Done | `packages/core/src/sync/sync-coordinator.ts` | [TASK-065](./TASK-065-sync-coordinator-and-reconciliation.md) |
+| `TASK-066` | Wire SIGTERM final push, Sync Manager API/UI, and Phase 4 E2E tests | Done | `apps/server/src/routes/admin-sync.ts`, `apps/admin/src/pages/SyncPage.tsx`, `tests/` | [TASK-066](./TASK-066-sigterm-final-push-sync-ui-and-e2e-tests.md) |

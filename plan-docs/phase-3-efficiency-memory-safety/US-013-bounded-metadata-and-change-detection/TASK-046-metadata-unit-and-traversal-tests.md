@@ -1,6 +1,6 @@
-# TASK-046: Write Metadata Unit Tests & 1k–10k Traversal Benchmarks
+﻿# TASK-046: Write Metadata Unit Tests & 1k–10k Traversal Benchmarks
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-013](./US-013-bounded-metadata-and-change-detection.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-045`

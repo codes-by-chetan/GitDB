@@ -1,0 +1,14 @@
+{
+  "name": "@gitdb/example-node",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "start": "node ./dist/index.js"
+  },
+  "dependencies": {
+    "@gitdb/client": "workspace:*"
+  }
+}

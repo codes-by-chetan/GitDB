@@ -1,6 +1,6 @@
 # TASK-007: Implement Payload Security Guards & Reserved Field Rules
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-002](./US-002-shared-schema-and-validation.md)
 - **Phase:** Phase 0 — Scaffold
 - **Blocked By:** `US-001`

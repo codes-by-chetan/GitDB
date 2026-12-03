@@ -1,6 +1,6 @@
-# TASK-037: Build Cache/Memory, Settings, Storage, Sync & Logs Pages
+﻿# TASK-037: Build Cache/Memory, Settings, Storage, Sync & Logs Pages
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-010](./US-010-react-admin-dashboard.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `TASK-034`

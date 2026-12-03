@@ -1,6 +1,6 @@
-# TASK-034: Scaffold React/Vite Admin SPA Shell, Auth & Static Serving
+﻿# TASK-034: Scaffold React/Vite Admin SPA Shell, Auth & Static Serving
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-010](./US-010-react-admin-dashboard.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `US-009`

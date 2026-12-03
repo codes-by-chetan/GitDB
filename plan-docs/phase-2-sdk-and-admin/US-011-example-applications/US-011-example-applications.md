@@ -1,6 +1,6 @@
-# US-011: Example Applications & Integration Guides
+﻿# US-011: Example Applications & Integration Guides
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Priority:** Medium (Wave 5 — Track A)
 - **Blocked By:** `US-008`
@@ -35,6 +35,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-038` | Build `examples/node` standalone CLI/script example | Pending | `examples/node/*` | [TASK-038](./TASK-038-example-node-script.md) |
-| `TASK-039` | Build `examples/express` backend REST integration example | Pending | `examples/express/*` | [TASK-039](./TASK-039-example-express-api.md) |
-| `TASK-040` | Build `examples/nextjs-server` server-side integration example | Pending | `examples/nextjs-server/*` | [TASK-040](./TASK-040-example-nextjs-server.md) |
+| `TASK-038` | Build `examples/node` standalone CLI/script example | Done | `examples/node/*` | [TASK-038](./TASK-038-example-node-script.md) |
+| `TASK-039` | Build `examples/express` backend REST integration example | Done | `examples/express/*` | [TASK-039](./TASK-039-example-express-api.md) |
+| `TASK-040` | Build `examples/nextjs-server` server-side integration example | Done | `examples/nextjs-server/*` | [TASK-040](./TASK-040-example-nextjs-server.md) |

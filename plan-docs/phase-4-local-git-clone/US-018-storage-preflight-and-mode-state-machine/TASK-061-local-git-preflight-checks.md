@@ -1,6 +1,6 @@
 # TASK-061: Implement `local-git` Preflight Checks & TOCTOU Re-Check
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-018](./US-018-storage-preflight-and-mode-state-machine.md)
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`)
 - **Blocked By:** `US-006`, `US-014`, `US-017`

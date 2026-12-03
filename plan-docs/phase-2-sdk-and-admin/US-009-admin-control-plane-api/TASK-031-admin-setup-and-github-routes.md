@@ -1,6 +1,6 @@
-# TASK-031: Implement Admin Auth, Setup & GitHub Connection Routes
+﻿# TASK-031: Implement Admin Auth, Setup & GitHub Connection Routes
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-009](./US-009-admin-control-plane-api.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `US-006`, `US-007`

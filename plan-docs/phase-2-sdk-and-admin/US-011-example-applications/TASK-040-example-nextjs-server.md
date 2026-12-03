@@ -1,6 +1,6 @@
-# TASK-040: Build `examples/nextjs-server` Server-Side Integration Example
+﻿# TASK-040: Build `examples/nextjs-server` Server-Side Integration Example
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-011](./US-011-example-applications.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `US-008`

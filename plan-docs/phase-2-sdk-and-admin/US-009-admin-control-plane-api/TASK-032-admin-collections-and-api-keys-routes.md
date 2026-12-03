@@ -1,6 +1,6 @@
-# TASK-032: Implement Admin Collections, Schema & API Key Routes
+﻿# TASK-032: Implement Admin Collections, Schema & API Key Routes
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-009](./US-009-admin-control-plane-api.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `TASK-031`

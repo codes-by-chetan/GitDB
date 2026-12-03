@@ -1,6 +1,6 @@
 # TASK-021: Implement Private-Repo Guard & `.gitdb/` Hydration
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-006](./US-006-auth-encryption-and-repo-hydration.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `TASK-019`, `TASK-020`, `US-004`, `US-005`

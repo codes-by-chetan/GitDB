@@ -1,6 +1,6 @@
 # TASK-058: Implement `spawn`/`execFile` Git Runner with Timeouts & Buffer Caps
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-017](./US-017-safe-git-cli-wrapper.md)
 - **Phase:** Phase 4 — Optional Local Git Clone (`local-git`)
 - **Blocked By:** `US-003`

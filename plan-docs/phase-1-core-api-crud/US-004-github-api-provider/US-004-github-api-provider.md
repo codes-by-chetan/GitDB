@@ -1,6 +1,6 @@
 # US-004: GitHub API Storage Provider
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Priority:** Critical (Wave 2)
 - **Blocked By:** `US-002`, `US-003`
@@ -38,7 +38,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-012` | Implement GitHub REST client wrapper and error mapper | Pending | `packages/provider-github/src/client.ts` | [TASK-012](./TASK-012-github-rest-client-wrapper.md) |
-| `TASK-013` | Implement document CRUD and SHA preconditions | Pending | `packages/provider-github/src/provider.ts` | [TASK-013](./TASK-013-document-crud-and-preconditions.md) |
-| `TASK-014` | Implement recursive Trees listing and bounded fallback | Pending | `packages/provider-github/src/list-paths.ts` | [TASK-014](./TASK-014-trees-listing-and-fallback.md) |
-| `TASK-015` | Implement HEAD/health, repo management, and `.gitdb/*` I/O | Pending | `packages/provider-github/src/control-plane.ts` | [TASK-015](./TASK-015-repo-head-health-and-gitdb-io.md) |
+| `TASK-012` | Implement GitHub REST client wrapper and error mapper | Done | `packages/provider-github/src/client.ts` | [TASK-012](./TASK-012-github-rest-client-wrapper.md) |
+| `TASK-013` | Implement document CRUD and SHA preconditions | Done | `packages/provider-github/src/provider.ts` | [TASK-013](./TASK-013-document-crud-and-preconditions.md) |
+| `TASK-014` | Implement recursive Trees listing and bounded fallback | Done | `packages/provider-github/src/list-paths.ts` | [TASK-014](./TASK-014-trees-listing-and-fallback.md) |
+| `TASK-015` | Implement HEAD/health, repo management, and `.gitdb/*` I/O | Done | `packages/provider-github/src/control-plane.ts` | [TASK-015](./TASK-015-repo-head-health-and-gitdb-io.md) |

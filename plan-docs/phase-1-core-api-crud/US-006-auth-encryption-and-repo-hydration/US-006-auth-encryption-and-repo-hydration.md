@@ -1,6 +1,6 @@
 # US-006: Auth, Encryption & Cold-Start Repo Hydration
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Priority:** Critical (Wave 3)
 - **Blocked By:** `US-002`, `US-003`, `US-004`, `US-005`
@@ -38,7 +38,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-019` | Implement AES-256-GCM crypto and password/API-key hashing | Pending | `apps/server/src/auth/crypto.ts` | [TASK-019](./TASK-019-crypto-and-credential-hashing.md) |
-| `TASK-020` | Implement PAT resolution and optional encrypted host cache | Pending | `apps/server/src/config/pat-store.ts` | [TASK-020](./TASK-020-pat-resolution-and-host-cache.md) |
-| `TASK-021` | Implement private-repo guard and `.gitdb/` repo hydration | Pending | `apps/server/src/config/repo-hydrator.ts` | [TASK-021](./TASK-021-private-repo-guard-and-hydration.md) |
-| `TASK-022` | Implement admin bootstrap/sessions, CSRF, and API key auth | Pending | `apps/server/src/auth/session.ts`, `apps/server/src/auth/api-keys.ts` | [TASK-022](./TASK-022-admin-session-csrf-and-api-key-auth.md) |
+| `TASK-019` | Implement AES-256-GCM crypto and password/API-key hashing | Done | `apps/server/src/auth/crypto.ts` | [TASK-019](./TASK-019-crypto-and-credential-hashing.md) |
+| `TASK-020` | Implement PAT resolution and optional encrypted host cache | Done | `apps/server/src/config/pat-store.ts` | [TASK-020](./TASK-020-pat-resolution-and-host-cache.md) |
+| `TASK-021` | Implement private-repo guard and `.gitdb/` repo hydration | Done | `apps/server/src/config/repo-hydrator.ts` | [TASK-021](./TASK-021-private-repo-guard-and-hydration.md) |
+| `TASK-022` | Implement admin bootstrap/sessions, CSRF, and API key auth | Done | `apps/server/src/auth/session.ts`, `apps/server/src/auth/api-keys.ts` | [TASK-022](./TASK-022-admin-session-csrf-and-api-key-auth.md) |

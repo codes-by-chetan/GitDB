@@ -1,6 +1,6 @@
-# TASK-023: Build Fastify App Factory, Rate Limiting & Health Probes
+﻿# TASK-023: Build Fastify App Factory, Rate Limiting & Health Probes
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-007](./US-007-fastify-rest-api-and-openapi.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `US-006`

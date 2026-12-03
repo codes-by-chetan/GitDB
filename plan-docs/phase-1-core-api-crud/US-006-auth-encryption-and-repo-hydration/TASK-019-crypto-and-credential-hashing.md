@@ -1,6 +1,6 @@
 # TASK-019: Implement AES-256-GCM Crypto & Credential Hashing
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-006](./US-006-auth-encryption-and-repo-hydration.md)
 - **Phase:** Phase 1 — Functional API-Backed CRUD
 - **Blocked By:** `US-002`, `US-003`

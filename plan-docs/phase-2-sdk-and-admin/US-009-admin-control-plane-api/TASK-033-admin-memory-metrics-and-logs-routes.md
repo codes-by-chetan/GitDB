@@ -1,6 +1,6 @@
-# TASK-033: Implement Admin Memory, Storage Status, Metrics & Logs Routes
+﻿# TASK-033: Implement Admin Memory, Storage Status, Metrics & Logs Routes
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-009](./US-009-admin-control-plane-api.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `TASK-031`

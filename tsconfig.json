@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/schema" },
+    { "path": "./packages/core" },
+    { "path": "./packages/provider-github" },
+    { "path": "./packages/provider-local-git" },
+    { "path": "./packages/client" },
+    { "path": "./apps/server" },
+    { "path": "./apps/admin" }
+  ]
+}

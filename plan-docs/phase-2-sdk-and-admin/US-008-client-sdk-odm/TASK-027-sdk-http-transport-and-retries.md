@@ -1,6 +1,6 @@
-# TASK-027: Implement SDK HTTP Transport, Timeouts & Safe Read Retries
+﻿# TASK-027: Implement SDK HTTP Transport, Timeouts & Safe Read Retries
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-008](./US-008-client-sdk-odm.md)
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Blocked By:** `US-007`

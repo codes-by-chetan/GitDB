@@ -1,6 +1,6 @@
 # US-012: Buffer-Backed LRU Cache & In-Flight Read Deduplication
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 3 — Efficiency, Memory Management & Operational Safety
 - **Priority:** High (Wave 3/5 — Track C, parallelizable with Phase 2)
 - **Blocked By:** `US-005`
@@ -25,7 +25,7 @@
 ---
 
 ## Acceptance Criteria
-1. Primary LRU stores serialized UTF-8 `Buffer` payloads keyed by `<repo>:<branch>:<path>` and accounts for exact `Buffer.byteLength` + entry overhead (optional hot parsed-object tier strictly capped ≤5–10% of cache budget).
+1. Primary LRU stores serialized UTF-8 `Buffer` payloads keyed by `<repo>:<branch>:<path>` and accounts for exact `Buffer.byteLength` + entry overhead (optional hot parsed-object tier strictly capped â‰¤5–10% of cache budget).
 2. `setMaxBytes(newMaxBytes)` resizes dynamically at runtime and immediately evicts LRU entries when shrinking under memory pressure or shared-host throttling.
 3. Configurable freshness policy supports bounded TTL, manual refresh (`bypassCache`), and optional remote HEAD verification; known writes/deletes immediately update or invalidate affected keys.
 4. Concurrent cache-miss reads for the same key share one provider fetch (`singleflight`) and safely handle aborts/errors without poisoning subsequent callers.
@@ -35,6 +35,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-041` | Implement UTF-8 `Buffer`-backed LRU cache with dynamic resize | Pending | `packages/core/src/cache/document-lru.ts` | [TASK-041](./TASK-041-buffer-lru-cache-implementation.md) |
-| `TASK-042` | Implement cache freshness policy and write/delete invalidation | Pending | `packages/core/src/cache/freshness.ts` | [TASK-042](./TASK-042-cache-freshness-and-invalidation.md) |
-| `TASK-043` | Implement concurrent in-flight read deduplication and tests | Pending | `packages/core/src/cache/singleflight.ts`, `packages/core/tests/cache.test.ts` | [TASK-043](./TASK-043-inflight-read-deduplication-and-tests.md) |
+| `TASK-041` | Implement UTF-8 `Buffer`-backed LRU cache with dynamic resize | Done | `packages/core/src/cache/document-lru.ts` | [TASK-041](./TASK-041-buffer-lru-cache-implementation.md) |
+| `TASK-042` | Implement cache freshness policy and write/delete invalidation | Done | `packages/core/src/cache/freshness.ts` | [TASK-042](./TASK-042-cache-freshness-and-invalidation.md) |
+| `TASK-043` | Implement concurrent in-flight read deduplication and tests | Done | `packages/core/src/cache/singleflight.ts`, `packages/core/tests/cache.test.ts` | [TASK-043](./TASK-043-inflight-read-deduplication-and-tests.md) |

@@ -167,38 +167,38 @@ When completing a task, update its `- **Status:**`, the task row in its parent `
 ### Phase 0 — Scaffold, Contracts & Core Foundations
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-001` | Monorepo Workspace, Tooling & CI Foundation | Pending | `TASK-001`..`TASK-004` | None | [US-001](./phase-0-scaffold/US-001-monorepo-workspace-and-ci/US-001-monorepo-workspace-and-ci.md) |
-| `US-002` | Shared Schema Package, ID/Path Validation & Security Guards | Pending | `TASK-005`..`TASK-008` | `US-001` | [US-002](./phase-0-scaffold/US-002-shared-schema-and-validation/US-002-shared-schema-and-validation.md) |
-| `US-003` | Core Domain Errors & StorageProvider Contract | Pending | `TASK-009`..`TASK-011` | `US-001` | [US-003](./phase-0-scaffold/US-003-core-contracts-and-errors/US-003-core-contracts-and-errors.md) |
+| `US-001` | Monorepo Workspace, Tooling & CI Foundation | Done | `TASK-001`..`TASK-004` | None | [US-001](./phase-0-scaffold/US-001-monorepo-workspace-and-ci/US-001-monorepo-workspace-and-ci.md) |
+| `US-002` | Shared Schema Package, ID/Path Validation & Security Guards | Done | `TASK-005`..`TASK-008` | `US-001` | [US-002](./phase-0-scaffold/US-002-shared-schema-and-validation/US-002-shared-schema-and-validation.md) |
+| `US-003` | Core Domain Errors & StorageProvider Contract | Done | `TASK-009`..`TASK-011` | `US-001` | [US-003](./phase-0-scaffold/US-003-core-contracts-and-errors/US-003-core-contracts-and-errors.md) |
 
 ### Phase 1 — Functional API-Backed CRUD & Repo-Hydrated Bootstrap
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-004` | GitHub API Storage Provider | Pending | `TASK-012`..`TASK-015` | `US-002`, `US-003` | [US-004](./phase-1-core-api-crud/US-004-github-api-provider/US-004-github-api-provider.md) |
-| `US-005` | Concurrency Locks & Single-Repo Commit Coordinator | Pending | `TASK-016`..`TASK-018` | `US-003` | [US-005](./phase-1-core-api-crud/US-005-concurrency-and-write-coordinator/US-005-concurrency-and-write-coordinator.md) |
-| `US-006` | Auth, Encryption & Cold-Start Repo Hydration | Pending | `TASK-019`..`TASK-022` | `US-002`, `US-003`, `US-004`, `US-005` | [US-006](./phase-1-core-api-crud/US-006-auth-encryption-and-repo-hydration/US-006-auth-encryption-and-repo-hydration.md) |
-| `US-007` | Fastify REST API, Health Endpoints & OpenAPI | Pending | `TASK-023`..`TASK-026` | `US-005`, `US-006` | [US-007](./phase-1-core-api-crud/US-007-fastify-rest-api-and-openapi/US-007-fastify-rest-api-and-openapi.md) |
+| `US-004` | GitHub API Storage Provider | Done | `TASK-012`..`TASK-015` | `US-002`, `US-003` | [US-004](./phase-1-core-api-crud/US-004-github-api-provider/US-004-github-api-provider.md) |
+| `US-005` | Concurrency Locks & Single-Repo Commit Coordinator | Done | `TASK-016`..`TASK-018` | `US-003` | [US-005](./phase-1-core-api-crud/US-005-concurrency-and-write-coordinator/US-005-concurrency-and-write-coordinator.md) |
+| `US-006` | Auth, Encryption & Cold-Start Repo Hydration | Done | `TASK-019`..`TASK-022` | `US-002`, `US-003`, `US-004`, `US-005` | [US-006](./phase-1-core-api-crud/US-006-auth-encryption-and-repo-hydration/US-006-auth-encryption-and-repo-hydration.md) |
+| `US-007` | Fastify REST API, Health Endpoints & OpenAPI | Done | `TASK-023`..`TASK-026` | `US-005`, `US-006` | [US-007](./phase-1-core-api-crud/US-007-fastify-rest-api-and-openapi/US-007-fastify-rest-api-and-openapi.md) |
 
 ### Phase 2 — Client SDK, Admin Dashboard & Examples
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-008` | Mongoose-Inspired TypeScript Client SDK | Pending | `TASK-027`..`TASK-030` | `US-002`, `US-003`, `US-007` | [US-008](./phase-2-sdk-and-admin/US-008-client-sdk-odm/US-008-client-sdk-odm.md) |
-| `US-009` | Admin Control-Plane API Endpoints | Pending | `TASK-031`..`TASK-033` | `US-006`, `US-007` | [US-009](./phase-2-sdk-and-admin/US-009-admin-control-plane-api/US-009-admin-control-plane-api.md) |
-| `US-010` | React Admin Panel SPA | Pending | `TASK-034`..`TASK-037` | `US-009` | [US-010](./phase-2-sdk-and-admin/US-010-react-admin-dashboard/US-010-react-admin-dashboard.md) |
-| `US-011` | Example Applications & Integration Guides | Pending | `TASK-038`..`TASK-040` | `US-008` | [US-011](./phase-2-sdk-and-admin/US-011-example-applications/US-011-example-applications.md) |
+| `US-008` | Mongoose-Inspired TypeScript Client SDK | Done | `TASK-027`..`TASK-030` | `US-002`, `US-003`, `US-007` | [US-008](./phase-2-sdk-and-admin/US-008-client-sdk-odm/US-008-client-sdk-odm.md) |
+| `US-009` | Admin Control-Plane API Endpoints | Done | `TASK-031`..`TASK-033` | `US-006`, `US-007` | [US-009](./phase-2-sdk-and-admin/US-009-admin-control-plane-api/US-009-admin-control-plane-api.md) |
+| `US-010` | React Admin Panel SPA | Done | `TASK-034`..`TASK-037` | `US-009` | [US-010](./phase-2-sdk-and-admin/US-010-react-admin-dashboard/US-010-react-admin-dashboard.md) |
+| `US-011` | Example Applications & Integration Guides | Done | `TASK-038`..`TASK-040` | `US-008` | [US-011](./phase-2-sdk-and-admin/US-011-example-applications/US-011-example-applications.md) |
 
 ### Phase 3 — Efficiency, Adaptive Memory Management & Operational Safety
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-012` | Buffer-Backed LRU Cache & In-Flight Read Deduplication | Pending | `TASK-041`..`TASK-043` | `US-005` | [US-012](./phase-3-efficiency-memory-safety/US-012-buffer-lru-cache-and-dedup/US-012-buffer-lru-cache-and-dedup.md) |
-| `US-013` | Bounded Metadata Index & Hierarchical Change Detection | Pending | `TASK-044`..`TASK-046` | `US-004`, `US-012` | [US-013](./phase-3-efficiency-memory-safety/US-013-bounded-metadata-and-change-detection/US-013-bounded-metadata-and-change-detection.md) |
-| `US-014` | Self-Inspecting Memory Planner, Launcher & RSS Watchdog | Pending | `TASK-047`..`TASK-050` | `US-012`, `US-013` | [US-014](./phase-3-efficiency-memory-safety/US-014-adaptive-memory-planner-and-watchdog/US-014-adaptive-memory-planner-and-watchdog.md) |
-| `US-015` | GitHub Quota OperationScheduler & Backpressure | Pending | `TASK-051`..`TASK-053` | `US-004`, `US-005` | [US-015](./phase-3-efficiency-memory-safety/US-015-github-quota-scheduler/US-015-github-quota-scheduler.md) |
-| `US-016` | Observability, Graceful Shutdown, Docker & V1 Verification | Pending | `TASK-054`..`TASK-057` | `US-007`, `US-009`, `US-010`, `US-014`, `US-015` | [US-016](./phase-3-efficiency-memory-safety/US-016-observability-shutdown-docker-verification/US-016-observability-shutdown-docker-verification.md) |
+| `US-012` | Buffer-Backed LRU Cache & In-Flight Read Deduplication | Done | `TASK-041`..`TASK-043` | `US-005` | [US-012](./phase-3-efficiency-memory-safety/US-012-buffer-lru-cache-and-dedup/US-012-buffer-lru-cache-and-dedup.md) |
+| `US-013` | Bounded Metadata Index & Hierarchical Change Detection | Done | `TASK-044`..`TASK-046` | `US-004`, `US-012` | [US-013](./phase-3-efficiency-memory-safety/US-013-bounded-metadata-and-change-detection/US-013-bounded-metadata-and-change-detection.md) |
+| `US-014` | Self-Inspecting Memory Planner, Launcher & RSS Watchdog | Done | `TASK-047`..`TASK-050` | `US-012`, `US-013` | [US-014](./phase-3-efficiency-memory-safety/US-014-adaptive-memory-planner-and-watchdog/US-014-adaptive-memory-planner-and-watchdog.md) |
+| `US-015` | GitHub Quota OperationScheduler & Backpressure | Done | `TASK-051`..`TASK-053` | `US-004`, `US-005` | [US-015](./phase-3-efficiency-memory-safety/US-015-github-quota-scheduler/US-015-github-quota-scheduler.md) |
+| `US-016` | Observability, Graceful Shutdown, Docker & V1 Verification | Done | `TASK-054`..`TASK-057` | `US-007`, `US-009`, `US-010`, `US-014`, `US-015` | [US-016](./phase-3-efficiency-memory-safety/US-016-observability-shutdown-docker-verification/US-016-observability-shutdown-docker-verification.md) |
 
 ### Phase 4 — Optional Local Git Clone (`local-git`, v1.x)
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-017` | Safe Git CLI Subprocess Wrapper | Pending | `TASK-058`..`TASK-060` | `US-003`, `US-014` | [US-017](./phase-4-local-git-clone/US-017-safe-git-cli-wrapper/US-017-safe-git-cli-wrapper.md) |
-| `US-018` | Storage Mode Preflight & Activation State Machine | Pending | `TASK-061`..`TASK-063` | `US-006`, `US-014`, `US-017` | [US-018](./phase-4-local-git-clone/US-018-storage-preflight-and-mode-state-machine/US-018-storage-preflight-and-mode-state-machine.md) |
-| `US-019` | Local-Git CRUD Provider, Sync Coordinator & Shutdown Drain | Pending | `TASK-064`..`TASK-066` | `US-016`, `US-017`, `US-018` | [US-019](./phase-4-local-git-clone/US-019-local-git-crud-sync-and-shutdown/US-019-local-git-crud-sync-and-shutdown.md) |
+| `US-017` | Safe Git CLI Subprocess Wrapper | Done | `TASK-058`..`TASK-060` | `US-003`, `US-014` | [US-017](./phase-4-local-git-clone/US-017-safe-git-cli-wrapper/US-017-safe-git-cli-wrapper.md) |
+| `US-018` | Storage Mode Preflight & Activation State Machine | Done | `TASK-061`..`TASK-063` | `US-006`, `US-014`, `US-017` | [US-018](./phase-4-local-git-clone/US-018-storage-preflight-and-mode-state-machine/US-018-storage-preflight-and-mode-state-machine.md) |
+| `US-019` | Local-Git CRUD Provider, Sync Coordinator & Shutdown Drain | Done | `TASK-064`..`TASK-066` | `US-016`, `US-017`, `US-018` | [US-019](./phase-4-local-git-clone/US-019-local-git-crud-sync-and-shutdown/US-019-local-git-crud-sync-and-shutdown.md) |

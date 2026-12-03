@@ -1,6 +1,6 @@
 # US-001: Monorepo Workspace, Tooling & CI Foundation
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 0 — Scaffold
 - **Priority:** Critical (Wave 0 Foundation)
 - **Blocked By:** None
@@ -38,7 +38,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-001` | Initialize pnpm workspaces and TS project references | Pending | `pnpm-workspace.yaml`, `.npmrc`, `package.json`, `tsconfig.base.json`, `tsconfig.json` | [TASK-001](./TASK-001-workspace-and-ts-config.md) |
-| `TASK-002` | Configure ESLint, Prettier, and Vitest workspace | Pending | `eslint.config.*`, `.prettierrc`, `vitest.workspace.ts` | [TASK-002](./TASK-002-lint-format-and-vitest.md) |
-| `TASK-003` | Scaffold workspace packages, apps, and test/example dirs | Pending | `apps/*`, `packages/*`, `examples/*`, `tests/*` | [TASK-003](./TASK-003-package-skeletons-and-exports.md) |
-| `TASK-004` | Add `.env.example`, docs, `.gitignore`, and CI workflow | Pending | `.env.example`, `.gitignore`, `README.md`, `CONTRIBUTING.md`, `.github/workflows/ci.yml` | [TASK-004](./TASK-004-env-template-docs-and-ci.md) |
+| `TASK-001` | Initialize pnpm workspaces and TS project references | Done | `pnpm-workspace.yaml`, `.npmrc`, `package.json`, `tsconfig.base.json`, `tsconfig.json` | [TASK-001](./TASK-001-workspace-and-ts-config.md) |
+| `TASK-002` | Configure ESLint, Prettier, and Vitest workspace | Done | `eslint.config.*`, `.prettierrc`, `vitest.workspace.ts` | [TASK-002](./TASK-002-lint-format-and-vitest.md) |
+| `TASK-003` | Scaffold workspace packages, apps, and test/example dirs | Done | `apps/*`, `packages/*`, `examples/*`, `tests/*` | [TASK-003](./TASK-003-package-skeletons-and-exports.md) |
+| `TASK-004` | Add `.env.example`, docs, `.gitignore`, and CI workflow | Done | `.env.example`, `.gitignore`, `README.md`, `CONTRIBUTING.md`, `.github/workflows/ci.yml` | [TASK-004](./TASK-004-env-template-docs-and-ci.md) |

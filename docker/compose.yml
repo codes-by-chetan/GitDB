@@ -1,0 +1,38 @@
+services:
+  gitdb:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    ports:
+      - '3000:3000'
+    init: true
+    stop_grace_period: 60s
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      GITDB_MEMORY_MODE: ${GITDB_MEMORY_MODE:-constrained}
+      GITDB_MEMORY_CAP_MB: ${GITDB_MEMORY_CAP_MB:-}
+      GITDB_GITHUB_PAT: ${GITDB_GITHUB_PAT:-}
+      GITDB_GITHUB_OWNER: ${GITDB_GITHUB_OWNER:-}
+      GITDB_GITHUB_REPO: ${GITDB_GITHUB_REPO:-}
+      GITDB_GITHUB_BRANCH: ${GITDB_GITHUB_BRANCH:-main}
+      GITDB_ENCRYPTION_KEY: ${GITDB_ENCRYPTION_KEY:?Set a 32-byte hex or base64 GITDB_ENCRYPTION_KEY}
+      GITDB_BOOTSTRAP_TOKEN: ${GITDB_BOOTSTRAP_TOKEN:-}
+      GITDB_DATA_DIR: /var/lib/gitdb
+    volumes:
+      - gitdb_data:/var/lib/gitdb
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health/live').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  gitdb_data:

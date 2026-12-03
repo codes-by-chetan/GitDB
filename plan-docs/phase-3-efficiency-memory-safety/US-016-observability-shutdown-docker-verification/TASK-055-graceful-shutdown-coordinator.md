@@ -1,6 +1,6 @@
 # TASK-055: Implement SIGTERM/SIGINT Graceful Shutdown Coordinator
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-016](./US-016-observability-shutdown-docker-verification.md)
 - **Phase:** Phase 3 — Efficiency & Memory Management
 - **Blocked By:** `TASK-054`

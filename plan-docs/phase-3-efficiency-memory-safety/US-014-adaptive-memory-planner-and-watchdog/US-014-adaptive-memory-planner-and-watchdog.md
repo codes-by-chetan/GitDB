@@ -1,6 +1,6 @@
-# US-014: Self-Inspecting Memory Planner, Launcher & RSS Watchdog
+﻿# US-014: Self-Inspecting Memory Planner, Launcher & RSS Watchdog
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 3 — Efficiency, Memory Management & Operational Safety
 - **Priority:** Critical (Wave 5 — Track C)
 - **Blocked By:** `US-012`, `US-013`
@@ -37,7 +37,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-047` | Implement self-contained OS/cgroup `HeadroomProbe` | Pending | `packages/core/src/memory/headroom-probe.ts` | [TASK-047](./TASK-047-self-contained-headroom-probe.md) |
-| `TASK-048` | Implement `MemoryPlanner` profiles, anti-thrashing formula, and partitions | Pending | `packages/core/src/memory/planner.ts` | [TASK-048](./TASK-048-memory-planner-profiles-and-hysteresis.md) |
-| `TASK-049` | Implement `launcher.ts` V8 `--max-old-space-size` supervisor & respawn | Pending | `apps/server/src/launcher.ts` | [TASK-049](./TASK-049-launcher-v8-heap-and-respawn.md) |
-| `TASK-050` | Implement RSS Pressure Watchdog and memory stress tests | Pending | `packages/core/src/memory/watchdog.ts`, `packages/core/tests/memory.test.ts` | [TASK-050](./TASK-050-rss-watchdog-and-memory-tests.md) |
+| `TASK-047` | Implement self-contained OS/cgroup `HeadroomProbe` | Done | `packages/core/src/memory/headroom-probe.ts` | [TASK-047](./TASK-047-self-contained-headroom-probe.md) |
+| `TASK-048` | Implement `MemoryPlanner` profiles, anti-thrashing formula, and partitions | Done | `packages/core/src/memory/planner.ts` | [TASK-048](./TASK-048-memory-planner-profiles-and-hysteresis.md) |
+| `TASK-049` | Implement `launcher.ts` V8 `--max-old-space-size` supervisor & respawn | Done | `apps/server/src/launcher.ts` | [TASK-049](./TASK-049-launcher-v8-heap-and-respawn.md) |
+| `TASK-050` | Implement RSS Pressure Watchdog and memory stress tests | Done | `packages/core/src/memory/watchdog.ts`, `packages/core/tests/memory.test.ts` | [TASK-050](./TASK-050-rss-watchdog-and-memory-tests.md) |

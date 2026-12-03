@@ -1,6 +1,6 @@
-# US-010: React Admin Panel SPA
+﻿# US-010: React Admin Panel SPA
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 2 — SDK and Dashboard
 - **Priority:** High (Wave 5 — Track B)
 - **Blocked By:** `US-009`
@@ -36,7 +36,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-034` | Scaffold React/Vite Admin SPA shell, auth, and Fastify static serving | Pending | `apps/admin/src/api/`, `state/`, `apps/server/src/app.ts` | [TASK-034](./TASK-034-admin-spa-shell-auth-and-static-serving.md) |
-| `TASK-035` | Build First-run Setup Wizard and GitHub Connection pages | Pending | `apps/admin/src/pages/SetupPage.tsx`, `GitHubConnectionPage.tsx` | [TASK-035](./TASK-035-admin-setup-wizard-and-github-pages.md) |
-| `TASK-036` | Build Overview, Collections/Schema Browser, and API Access pages | Pending | `apps/admin/src/pages/OverviewPage.tsx`, `CollectionsPage.tsx`, `ApiKeysPage.tsx` | [TASK-036](./TASK-036-admin-overview-collections-and-api-keys.md) |
-| `TASK-037` | Build Cache/Memory, Settings, Storage, Sync, and Logs pages | Pending | `apps/admin/src/pages/CacheMemoryPage.tsx`, `SettingsPage.tsx`, `StoragePage.tsx`, `SyncPage.tsx`, `LogsPage.tsx` | [TASK-037](./TASK-037-admin-memory-settings-sync-and-logs-pages.md) |
+| `TASK-034` | Scaffold React/Vite Admin SPA shell, auth, and Fastify static serving | Done | `apps/admin/src/api/`, `state/`, `apps/server/src/app.ts` | [TASK-034](./TASK-034-admin-spa-shell-auth-and-static-serving.md) |
+| `TASK-035` | Build First-run Setup Wizard and GitHub Connection pages | Done | `apps/admin/src/pages/SetupPage.tsx`, `GitHubConnectionPage.tsx` | [TASK-035](./TASK-035-admin-setup-wizard-and-github-pages.md) |
+| `TASK-036` | Build Overview, Collections/Schema Browser, and API Access pages | Done | `apps/admin/src/pages/OverviewPage.tsx`, `CollectionsPage.tsx`, `ApiKeysPage.tsx` | [TASK-036](./TASK-036-admin-overview-collections-and-api-keys.md) |
+| `TASK-037` | Build Cache/Memory, Settings, Storage, Sync, and Logs pages | Done | `apps/admin/src/pages/CacheMemoryPage.tsx`, `SettingsPage.tsx`, `StoragePage.tsx`, `SyncPage.tsx`, `LogsPage.tsx` | [TASK-037](./TASK-037-admin-memory-settings-sync-and-logs-pages.md) |
