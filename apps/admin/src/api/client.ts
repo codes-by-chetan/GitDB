@@ -106,6 +106,12 @@ export interface RepoSettingsDto {
   };
 }
 
+export interface DatabaseSummaryDto {
+  name: string;
+  createdAt: string | null;
+  legacyRootLayout: boolean;
+}
+
 export class AdminApiError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -123,12 +129,22 @@ export function setCsrfToken(token: string | undefined): void {
   inMemoryCsrfToken = token;
 }
 
+export function isAbortError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError'
+  );
+}
+
 export async function adminFetch<T>(
   path: string,
   options: {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
     headers?: Record<string, string>;
+    signal?: AbortSignal;
   } = {}
 ): Promise<T> {
   const method = options.method ?? 'GET';
@@ -149,6 +165,7 @@ export async function adminFetch<T>(
     method,
     credentials: 'include',
     headers,
+    ...(options.signal !== undefined ? { signal: options.signal } : {}),
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
 

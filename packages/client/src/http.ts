@@ -8,6 +8,7 @@ import {
 export interface GitDBHttpOptions {
   endpoint: string;
   apiKey: string;
+  database?: string | undefined;
   timeoutMs?: number | undefined;
   maxReadRetries?: number | undefined;
   baseRetryDelayMs?: number | undefined;

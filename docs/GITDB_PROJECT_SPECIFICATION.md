@@ -1,8 +1,8 @@
 # GitDB — Project Architecture & Implementation Specification
 
-> **Status:** Architecture approved for implementation; software not yet implemented.  
+> **Status:** Core Phases 0–4 implemented locally; Pre-V1 Stabilization & MongoDB-Parity Roadmap (`Phases 5–10`, `US-020`–`US-033`) active before public v1 release.  
 > **Audience:** AI coding agents, contributors, maintainers.  
-> **Last updated:** 2026-12-03  
+> **Last updated:** 2026-12-04  
 > **Document purpose:** Provide an actionable blueprint for scaffolding and building the first GitDB release, with explicit boundaries for later releases.
 
 ## 0. Instructions for an implementation agent
@@ -32,7 +32,7 @@
 - Optional **Local Git Clone mode** for local reads and Git CLI-based fetch/commit/push when the host has Git and adequate persistent disk.
 - Correct, observable concurrency and durability behavior.
 
-**Non-goals for v1:** MongoDB wire-protocol compatibility, MongoDB query compatibility, distributed multi-writer support, embedded database SDK, arbitrary `find()` queries, joins, full-text search, transactions, sharding, replication, unrestricted binary uploads, and high-throughput transactional workloads.
+**Non-goals for initial v1:** MongoDB binary wire-protocol compatibility (`mongod`), distributed multi-writer clustering, embedded direct-to-GitHub browser/client SDK, arbitrary multi-million-row analytical aggregations, joins, full-text search, multi-document cross-repo ACID transactions, sharding/replication across servers, and unrestricted binary uploads. (Note: Bounded Mongo-style queries/updates, logical databases, atomic multi-file commits, unique constraints, relations, lifecycle hooks, RBAC, and IP allowlisting are promoted into Pre-V1 Stabilization Phases 5–10 per Section 26.)
 
 **Target workload:** configurations, prototypes, small applications, content-like JSON documents, and relatively low write volume. GitHub is not a substitute for a high-write transactional database.
 
@@ -776,28 +776,34 @@ Never put tokens, full private document payloads, or user secrets into metrics/l
 - [ ] Fetch/reconcile, sync metrics, manual sync.
 - [ ] SIGTERM final push and recovery tests.
 
-### Future releases (not v1 acceptance criteria)
-- **v2:** batch commits, durable pending-write journal, opt-in async/local-confirmed sync, smarter cache/sync.
-- **v3:** query engine, secondary indexes, filtering, sorting, pagination beyond simple listing.
-- **v4:** advanced concurrency, transactions where supportable, batch semantics, multi-instance coordination.
-- **Later:** full-text search, additional Git providers, pluggable binary storage, embedded/direct Git SDK after distributed concurrency design.
+### Pre-V1 Stabilization Phases (Promoted before public v1 release)
+- **Phase 5 (`US-020`–`US-022`):** Logical `databases/<db>/collections/<col>` storage hierarchy, atomic multi-file Git Data API / `local-git` commits (`applyBatch`), ordered multi-key locks, durable idempotency, and cache coherence.
+- **Phase 6 (`US-023`–`US-024`):** DB-level Schema v2 validations (`trim`, `lowercase`, `uppercase`, `immutable`, `integer`, `minItems`, `maxItems`, `format`, cross-field rules), `schemaMode: 'flex' | 'strict'`, scoped `schemas:write` key permission (`db.syncSchemas()`), and Mongoose-style `pre`/`post` model hooks.
+- **Phase 7 (`US-025`–`US-026`):** Single-field/compound/sparse `unique` constraints committed atomically with documents, bounded secondary indexes, and `O(1)` lookup endpoints.
+- **Phase 8 (`US-027`–`US-028`):** Schema `ref` relations, write-time existence checks, deterministic reverse-reference indexes, bounded atomic `onDelete` (`restrict` | `cascade` | `setNull`), `findByRef`, and single-hop `.populate()`.
+- **Phase 9 (`US-029`–`US-030`):** Index-aware bounded Mongo-style query/filter/sort/projection & update operators (`$set`, `$unset`, `$inc`, `$push`, `$pull`, `$addToSet`, etc.) and full Mongoose-style `@gitdb/client` `QueryBuilder` / Model parity.
+- **Phase 10 (`US-031`–`US-033`):** MongoDB-style Database Users & Fine-Grained Roles RBAC, CIDR IP Whitelisting / Network Access Control, Admin Studio loading/stale-state overhaul + Database/Security UIs, and final V1 local-soak release gate.
+
+### Future releases (post-v1)
+- **Later (`v2+`):** binary MongoDB wire protocol, opt-in async pending-write journal, multi-instance leader election / distributed coordination, cross-collection joins/aggregations, full-text search, additional Git providers, and embedded direct-to-GitHub SDK.
 
 ## 23. Acceptance criteria for initial release
 
 GitDB v1 is ready only when:
 
-1. A new operator can deploy the server and admin panel without MongoDB or another mandatory database service.
-2. The server resolves GitHub PAT via `GITDB_GITHUB_PAT` or authenticated Admin UI setup, enforces private repository verification before persisting `.gitdb/auth.json` or `.gitdb/secrets.enc.json`, and restores configs, schemas, settings, and credentials from the selected repo across ephemeral restarts without ever leaking raw PATs or `GITDB_ENCRYPTION_KEY` into the repo, logs, or API responses.
-3. REST and SDK can create, read, update, delete, and bounded-list JSON documents, with collection schemas persisted in `.gitdb/schemas/*.json` and enforced server-side.
-4. Every newly created document has a valid BSON ObjectId `_id`; deterministic path and JSON `_id` agree.
-5. Updates and deletes honor revision preconditions; conflicting writes never silently overwrite.
-6. All GitHub mutations (documents and `.gitdb/*`) go through a centralized coordinator and rate-aware scheduler.
-7. Successful `github-api` writes are confirmed by GitHub before acknowledgment.
-8. Memory defaults to the 512 MB `constrained` profile and supports opt-in `auto` and `capped` profiles with OS/cgroup self-inspection, shared-service headroom throttling, `Buffer`-backed cache accounting, and `BoundedMetadataIndex`; cache invalidates on known writes and freshness limits are documented.
-9. Docker deployment starts cleanly, exposes readiness/liveness, and handles SIGTERM without accepting new writes after draining begins.
-10. Admin operations require authentication, and application keys can be scoped/revoked.
-11. Automated tests cover CRUD, auth, cold-start repo hydration, memory planner/watchdog, conflicts, shutdown, and rate-limit handling.
-12. `local-git` mode, if included in the release, cannot activate without Git CLI/disk/memory/repo preflight and must preserve `github-api` mode on failed activation.
+1. Criteria 1–12 of the core Phase 0–4 baseline pass cleanly (`US-001`–`US-019` done).
+2. Databases (`databases/<db>/collections/<col>`), atomic multi-file commits (`applyBatch` in both `github-api` and `local-git`), Schema v2 validation (`flex`/`strict`, `immutable`, normalization), unique constraints, `ref` integrity (`restrict`/`cascade`/`setNull`), bounded Mongo query/update operators, and `pre`/`post` SDK hooks pass unit, integration, security, and memory-envelope tests.
+3. Database Users & Roles RBAC and IPv4/IPv6 CIDR IP Whitelisting enforce least-privilege access without credential leaks or lockout traps.
+4. Admin Control-Plane UI clears stale data cleanly during transitions, renders explicit loading spinners/skeletons across all pages, and exposes controls for Databases, Indexes, Relations, DB Users/Roles, and IP Access Lists.
+
+---
+
+## 26. Pre-V1 Stabilization & MongoDB-Parity Extension Summary
+
+1. **Storage Hierarchy:** Default workspace supports multiple logical databases (`databases/<db>/collections/<collection>/<shard>/<id>.json`, `.gitdb/databases.json`, `.gitdb/databases/<db>/schemas/*.json`, `.gitdb/databases/<db>/indexes/...`, `.gitdb/databases/<db>/relations/...`), with transparent mapping of legacy root `collections/` -> `'default'` database.
+2. **Atomic Index & Relation Guarantees:** Unique constraint markers and reverse-reference indexes MUST commit inside the exact same Git commit SHA as document mutations via `StorageProvider.applyBatch` (`Git Data API` on `github-api`, single staged commit + remote push on `local-git`), ensuring zero split-brain partial writes.
+3. **Bounded Operations Under 512 MB & GitHub Quota:** Query filtering, `cascade` deletes, and `.populate()` MUST enforce configurable server bounds (`maxScanDocs`, `maxCascadeDocs`, `maxPopulateIds`, `maxApiCallsPerQuery`) and stream through the `MemoryPlanner` and `OperationScheduler`.
+4. **Access Control Defense in Depth:** Every Data API and Admin request passes (1) IP Allowlist guard (respecting configured trusted proxies only), (2) Admin Session + CSRF or Scoped API Key / DB User RBAC check against `(database, collection, action)`, and (3) Collection Schema / Constraint / Relation validation.
 
 ## 24. Open decisions requiring explicit resolution
 

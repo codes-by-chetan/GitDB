@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminApiError, adminFetch } from '../api/client.js';
+import { IconCheck, IconGitBranch, IconHardDrive, IconRefresh } from '../components/Icons.js';
+import { LoadingSpinner, SkeletonCards } from '../components/Loading.js';
+import { useAsyncResource } from '../state/useAsyncResource.js';
 
 interface PreflightCheck {
   ok: boolean;
@@ -31,7 +34,7 @@ interface StorageTransitionJob {
   action: 'activate' | 'deactivate';
   state: string;
   status: 'running' | 'succeeded' | 'failed';
-  progress: string;
+  progress: number;
   error?: string;
   startedAt: string;
   finishedAt?: string;
@@ -63,7 +66,18 @@ function formatMiB(bytes: number): string {
 }
 
 export function StoragePage() {
-  const [status, setStatus] = useState<StorageStatusDto | null>(null);
+  const {
+    data: status,
+    loading,
+    refreshing,
+    error: loadError,
+    reload,
+  } = useAsyncResource<StorageStatusDto>(
+    (signal) => adminFetch<StorageStatusDto>('/admin/storage/status', { signal }),
+    'storage',
+    { fallbackError: 'Failed to load storage status.', clearOnScopeChange: false }
+  );
+
   const [preflight, setPreflight] = useState<LocalGitPreflightReport | null>(null);
   const [job, setJob] = useState<StorageTransitionJob | null>(null);
   const [removeWorkspace, setRemoveWorkspace] = useState(false);
@@ -71,17 +85,15 @@ export function StoragePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadStatus = useCallback(async () => {
-    const res = await adminFetch<StorageStatusDto>('/admin/storage/status');
-    setStatus(res);
-    if (res.activeJob) {
-      setJob(res.activeJob);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
+    if (status?.activeJob) {
+      setJob(status.activeJob);
+    }
+  }, [status]);
+
+  const loadStatus = useCallback(async () => {
+    await reload({ clearStale: false });
+  }, [reload]);
 
   useEffect(() => {
     if (!job || job.status !== 'running') {
@@ -98,7 +110,7 @@ export function StoragePage() {
           if (latest.status !== 'running') {
             await loadStatus();
             if (latest.status === 'succeeded') {
-              setNotice(`Storage job "${latest.action}" completed: ${latest.progress}`);
+              setNotice(`Storage transition "${latest.action}" completed (${latest.state}).`);
             } else {
               setError(latest.error ?? `Storage job "${latest.action}" failed.`);
             }
@@ -126,8 +138,8 @@ export function StoragePage() {
       setPreflight(report);
       setNotice(
         report.eligible
-          ? 'Local-git preflight passed all checks.'
-          : 'Local-git preflight flagged blocking checks.'
+          ? 'Local-git preflight passed all 7 readiness checks.'
+          : 'Local-git preflight detected blocking checks.'
       );
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Preflight failed.');
@@ -163,8 +175,7 @@ export function StoragePage() {
         '/admin/storage/local-git/deactivate',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ removeCloneWorkspace: removeWorkspace }),
+          body: { removeCloneWorkspace: removeWorkspace },
         }
       );
       setJob(started);
@@ -182,85 +193,180 @@ export function StoragePage() {
 
   return (
     <div>
-      <h2>Storage Engine Mode</h2>
-      {error && <div className="banner banner-err">{error}</div>}
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">Storage Engine Architecture</h2>
+          <p className="page-desc">
+            Switch safely between zero-disk GitHub REST API persistence and an opt-in local Git
+            working clone with TOCTOU preflight checks.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          disabled={loading || refreshing}
+          onClick={() => void loadStatus()}
+        >
+          {loading || refreshing ? (
+            <>
+              <LoadingSpinner size="sm" />
+              <span>Refreshing…</span>
+            </>
+          ) : (
+            <>
+              <IconRefresh size={14} />
+              <span>Refresh Status</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {(error ?? loadError) && <div className="banner banner-err">{error ?? loadError}</div>}
       {notice && <div className="banner banner-ok">{notice}</div>}
       {preflight?.ephemeralWarning && (
         <div className="banner banner-warn">{preflight.ephemeralWarning}</div>
       )}
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3>Current Persistence Backend</h3>
-        <table>
-          <tbody>
-            <tr>
-              <th>Active Mode</th>
-              <td>
-                <span className="badge badge-ok">{status?.activeMode ?? 'github-api'}</span>
-              </td>
-            </tr>
-            <tr>
-              <th>Desired Mode</th>
-              <td className="mono">{status?.desiredMode ?? 'github-api'}</td>
-            </tr>
-            <tr>
-              <th>Transition State</th>
-              <td className="mono">{status?.state ?? 'api-ready'}</td>
-            </tr>
-            <tr>
-              <th>Repository / Branch</th>
-              <td className="mono">
-                {status?.repository ?? '—'} @ {status?.branch ?? '—'}
-              </td>
-            </tr>
-            <tr>
-              <th>Active Clone Workspace</th>
-              <td className="mono">{status?.activeCloneDir ?? 'None (API mode)'}</td>
-            </tr>
-          </tbody>
-        </table>
+      {loading && !status ? (
+        <SkeletonCards count={2} columns={2} />
+      ) : (
+        <>
+          <div className="grid-2" style={{ marginBottom: 16 }}>
+            <div
+              className={`option-card ${!isLocalGit ? 'active' : ''}`}
+              style={{ cursor: 'default' }}
+            >
+              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                <div className="row" style={{ gap: 8 }}>
+                  <IconGitBranch size={16} />
+                  <strong>github-api</strong>
+                </div>
+                <span className={`badge ${!isLocalGit ? 'badge-ok' : 'badge-neutral'}`}>
+                  {!isLocalGit ? 'Active Default' : 'Standby'}
+                </span>
+              </div>
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+                Reads and remote-confirmed commits operate directly via GitHub REST/Trees API. Zero
+                local disk clone footprint.
+              </p>
+              {isLocalGit && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy || jobRunning}
+                  onClick={() => void handleDeactivate()}
+                >
+                  Fallback to GitHub API
+                </button>
+              )}
+            </div>
 
-        <div className="row" style={{ marginTop: 16, flexWrap: 'wrap', gap: 10 }}>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy || jobRunning}
-            onClick={() => void handlePreflight()}
-          >
-            Run Local-Git Preflight
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy || jobRunning || isLocalGit}
-            onClick={() => void handleActivate()}
-          >
-            Activate Local-Git Mode
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy || jobRunning || !isLocalGit}
-            onClick={() => void handleDeactivate()}
-          >
-            Fallback to GitHub API
-          </button>
-          {isLocalGit && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={removeWorkspace}
-                onChange={(e) => setRemoveWorkspace(e.target.checked)}
-              />
-              Remove local clone directory after flush
-            </label>
-          )}
-        </div>
-      </div>
+            <div
+              className={`option-card ${isLocalGit ? 'active' : ''}`}
+              style={{ cursor: 'default' }}
+            >
+              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                <div className="row" style={{ gap: 8 }}>
+                  <IconHardDrive size={16} />
+                  <strong>local-git</strong>
+                </div>
+                <span className={`badge ${isLocalGit ? 'badge-ok' : 'badge-info'}`}>
+                  {isLocalGit ? 'Active Clone' : 'Opt-In Mode'}
+                </span>
+              </div>
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+                Maintains a hardened local Git clone synced with origin (`--force` disabled) for
+                fast local document &amp; tree reads.
+              </p>
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy || jobRunning}
+                  onClick={() => void handlePreflight()}
+                >
+                  Run Preflight
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={busy || jobRunning || isLocalGit}
+                  onClick={() => void handleActivate()}
+                >
+                  {busy && !isLocalGit ? (
+                    <>
+                      <LoadingSpinner size="sm" />
+                      <span>Working…</span>
+                    </>
+                  ) : (
+                    'Activate Local-Git'
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h3 style={{ margin: 0 }}>Runtime Mode Telemetry</h3>
+              <span className="badge badge-accent">{status?.state ?? 'api-ready'}</span>
+            </div>
+            <table>
+              <tbody>
+                <tr>
+                  <th>Active Storage Mode</th>
+                  <td className="mono">{status?.activeMode ?? 'github-api'}</td>
+                </tr>
+                <tr>
+                  <th>Desired Mode (Persisted)</th>
+                  <td className="mono">{status?.desiredMode ?? 'github-api'}</td>
+                </tr>
+                <tr>
+                  <th>Repository / Branch</th>
+                  <td className="mono">
+                    {status?.repository ?? '—'} @ {status?.branch ?? '—'}
+                  </td>
+                </tr>
+                <tr>
+                  <th>Clone Workspace Path</th>
+                  <td className="mono">{status?.activeCloneDir ?? 'None (stateless API mode)'}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            {isLocalGit && (
+              <label
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 14 }}
+              >
+                <input
+                  style={{ width: 'auto' }}
+                  type="checkbox"
+                  checked={removeWorkspace}
+                  onChange={(e) => setRemoveWorkspace(e.target.checked)}
+                />
+                Delete local clone directory on deactivation after final push completes
+              </label>
+            )}
+          </div>
+        </>
+      )}
 
       {job && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3>Latest Transition Job</h3>
+        <div className="card">
+          <div className="card-header">
+            <h3 style={{ margin: 0 }}>Transition State Machine Job</h3>
+            <span
+              className={`badge ${job.status === 'succeeded' ? 'badge-ok' : job.status === 'failed' ? 'badge-err' : 'badge-warn'}`}
+            >
+              {job.status} · {job.progress}%
+            </span>
+          </div>
+          <div className="meter-track" style={{ marginBottom: 12 }}>
+            <div
+              className={`meter-fill ${job.status === 'failed' ? 'danger' : ''}`}
+              style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }}
+            />
+          </div>
           <table>
             <tbody>
               <tr>
@@ -268,19 +374,17 @@ export function StoragePage() {
                 <td className="mono">{job.jobId}</td>
               </tr>
               <tr>
-                <th>Action / State</th>
+                <th>Action / Phase</th>
                 <td className="mono">
-                  {job.action} → {job.state} ({job.status})
+                  {job.action} → {job.state}
                 </td>
-              </tr>
-              <tr>
-                <th>Progress</th>
-                <td>{job.progress}</td>
               </tr>
               {job.error && (
                 <tr>
                   <th>Error</th>
-                  <td className="mono">{job.error}</td>
+                  <td className="mono" style={{ color: 'var(--danger)' }}>
+                    {job.error}
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -290,13 +394,15 @@ export function StoragePage() {
 
       {preflight && (
         <div className="card">
-          <h3>
-            Local-Git Preflight Report ({preflight.eligible ? 'Eligible' : 'Blocked'}) — Sampled{' '}
-            {preflight.sampledAt}
-          </h3>
-          <p className="mono" style={{ marginTop: 4 }}>
-            Estimated Repo: {formatMiB(preflight.estimatedRepoBytes)} | Required Disk:{' '}
-            {formatMiB(preflight.requiredDiskBytes)} | Free Disk:{' '}
+          <div className="card-header">
+            <h3 style={{ margin: 0 }}>Preflight Verification Matrix</h3>
+            <span className={`badge ${preflight.eligible ? 'badge-ok' : 'badge-err'}`}>
+              {preflight.eligible ? 'Eligible for Activation' : 'Blocked'}
+            </span>
+          </div>
+          <p className="mono" style={{ marginTop: 0, color: 'var(--text-muted)' }}>
+            Est. Repo: {formatMiB(preflight.estimatedRepoBytes)} · Required:{' '}
+            {formatMiB(preflight.requiredDiskBytes)} · Free Disk:{' '}
             {formatMiB(preflight.freeDiskBytes)}
           </p>
           <table>
@@ -314,8 +420,9 @@ export function StoragePage() {
                   <tr key={key}>
                     <th>{label}</th>
                     <td>
-                      <span className={check.ok ? 'badge badge-ok' : 'banner banner-err'}>
-                        {check.ok ? 'PASS' : 'FAIL'}
+                      <span className={`badge ${check.ok ? 'badge-ok' : 'badge-err'}`}>
+                        {check.ok && <IconCheck size={11} />}
+                        <span>{check.ok ? 'PASS' : 'FAIL'}</span>
                       </span>
                     </td>
                     <td>{check.summary}</td>

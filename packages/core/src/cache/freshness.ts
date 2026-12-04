@@ -48,6 +48,14 @@ export class ScopedDocumentCache implements DocumentCachePort {
       return undefined;
     }
 
+    return this.peekForHeadVerification(path);
+  }
+
+  /**
+   * Returns a cached entry while still honoring TTL expiry, allowing `verify-head` callers
+   * to validate `observedCommitSha` against remote HEAD before serving cached data.
+   */
+  public peekForHeadVerification(path: string): StoredDocument | undefined {
     const key = this.fullKey(path);
     const meta = this.lru.peekMeta(key);
     if (!meta) {

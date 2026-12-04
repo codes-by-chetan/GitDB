@@ -11,6 +11,23 @@ export interface LockAcquireOptions {
   signal?: AbortSignal | undefined;
 }
 
+export function docLockKey(database: string, collection: string, id: string): string {
+  return `doc:${database}:${collection}:${id}`;
+}
+
+export function uniqueLockKey(
+  database: string,
+  collection: string,
+  indexName: string,
+  keyHash: string
+): string {
+  return `uniq:${database}:${collection}:${indexName}:${keyHash}`;
+}
+
+export function schemaLockKey(database: string, collection: string): string {
+  return `schema:${database}:${collection}`;
+}
+
 /**
  * FIFO per-key async mutex manager preventing concurrent mutations to the same document.
  */
@@ -18,6 +35,8 @@ export class KeyedAsyncLockManager {
   private readonly queues = new Map<string, Waiter[]>();
   private readonly defaultTimeoutMs: number;
   private timeoutsTotal = 0;
+  private activeMultiKeyOps = 0;
+  private multiKeyAcquisitionsTotal = 0;
 
   constructor(defaultTimeoutMs = 10_000) {
     this.defaultTimeoutMs = defaultTimeoutMs;
@@ -33,6 +52,62 @@ export class KeyedAsyncLockManager {
       return await fn();
     } finally {
       this.release(key);
+    }
+  }
+
+  /**
+   * Acquires all unique keys in strict lexicographical order under a shared timeout
+   * budget to prevent circular-wait deadlocks and guarantee clean reverse rollback.
+   */
+  public async withLocks<T>(
+    keys: readonly string[],
+    fn: () => Promise<T>,
+    options: LockAcquireOptions = {}
+  ): Promise<T> {
+    const ordered = Array.from(new Set(keys.filter((k) => k.length > 0))).sort((a, b) =>
+      a < b ? -1 : a > b ? 1 : 0
+    );
+    if (ordered.length === 0) {
+      return fn();
+    }
+    if (ordered.length === 1) {
+      return this.withLock(ordered[0]!, fn, options);
+    }
+
+    const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs;
+    const deadlineMs = timeoutMs > 0 ? Date.now() + timeoutMs : 0;
+    const acquired: string[] = [];
+
+    this.activeMultiKeyOps += 1;
+    this.multiKeyAcquisitionsTotal += 1;
+
+    try {
+      for (const key of ordered) {
+        let remainingTimeout = timeoutMs;
+        if (deadlineMs > 0) {
+          remainingTimeout = deadlineMs - Date.now();
+          if (remainingTimeout <= 0) {
+            this.timeoutsTotal += 1;
+            throw new ServiceUnavailableError(
+              `Timed out waiting for multi-key lock after ${timeoutMs}ms.`,
+              1
+            );
+          }
+        }
+
+        await this.acquire(key, {
+          signal: options.signal,
+          timeoutMs: remainingTimeout,
+        });
+        acquired.push(key);
+      }
+
+      return await fn();
+    } finally {
+      for (let i = acquired.length - 1; i >= 0; i--) {
+        this.release(acquired[i]!);
+      }
+      this.activeMultiKeyOps -= 1;
     }
   }
 
@@ -135,6 +210,8 @@ export class KeyedAsyncLockManager {
     activeLocks: number;
     waitingWaiters: number;
     timeoutsTotal: number;
+    activeMultiKeyOps: number;
+    multiKeyAcquisitionsTotal: number;
   } {
     let waitingWaiters = 0;
     for (const q of this.queues.values()) {
@@ -144,6 +221,8 @@ export class KeyedAsyncLockManager {
       activeLocks: this.queues.size,
       waitingWaiters,
       timeoutsTotal: this.timeoutsTotal,
+      activeMultiKeyOps: this.activeMultiKeyOps,
+      multiKeyAcquisitionsTotal: this.multiKeyAcquisitionsTotal,
     };
   }
 }

@@ -6,6 +6,10 @@ import {
   NotFoundError,
   ProviderError,
   ServiceUnavailableError,
+  validateBatchOperations,
+  type BatchCommitOptions,
+  type BatchCommitResult,
+  type CommitBatchOperation,
   type CommitResult,
   type ControlPlaneFile,
   type ControlPlaneRepoProvider,
@@ -400,6 +404,166 @@ export class LocalGitStorageProvider
     return {
       commitSha: head.commitSha,
       treeSha: head.treeSha,
+    };
+  }
+
+  public async applyBatch(
+    operations: readonly CommitBatchOperation[],
+    options: BatchCommitOptions = {}
+  ): Promise<BatchCommitResult> {
+    if (this.pendingDivergence) {
+      throw new ConflictError(
+        'Local clone has unpushed/diverged commits awaiting reconciliation before further batch writes.'
+      );
+    }
+
+    const normalized = validateBatchOperations(operations, {
+      maxBatchOps: options.maxBatchOps,
+      maxBatchBytes: options.maxBatchBytes,
+    });
+
+    if (options.expectedHeadCommitSha) {
+      const head = await this.getHeadCommitAndTree(options.signal);
+      if (head.commitSha !== options.expectedHeadCommitSha) {
+        throw new ConflictError(
+          'Local repository HEAD advanced concurrently before batch commit.',
+          {
+            expectedHeadCommitSha: options.expectedHeadCommitSha,
+            actualHeadCommitSha: head.commitSha,
+          }
+        );
+      }
+    }
+
+    const existedInHead = new Set<string>();
+    const safePaths = new Map<string, string>();
+    for (const op of normalized) {
+      const safePath = resolveSafeRepoPath(this.repoRoot, op.path);
+      safePaths.set(op.path, safePath);
+      const currentSha = await this.getLocalBlobSha(op.path, options.signal);
+
+      if (currentSha !== null) {
+        existedInHead.add(op.path);
+      }
+
+      if (op.kind === 'put') {
+        if (op.preconditionKind === 'absent' && currentSha !== null) {
+          throw new ConflictError(`Resource already exists at "${op.path}".`);
+        }
+        if (op.preconditionKind === 'revision' && currentSha !== op.expectedRevision) {
+          throw new ConflictError(`Revision mismatch at "${op.path}".`, {
+            expected: op.expectedRevision,
+            actual: currentSha,
+          });
+        }
+      } else {
+        if (currentSha === null) {
+          if (!op.allowMissing) {
+            throw new NotFoundError(`Resource at "${op.path}" was not found for batch delete.`);
+          }
+          continue;
+        }
+        if (op.expectedRevision && currentSha !== op.expectedRevision) {
+          throw new ConflictError(`Delete revision mismatch at "${op.path}".`, {
+            expected: op.expectedRevision,
+            actual: currentSha,
+          });
+        }
+      }
+    }
+
+    const putOps = normalized.filter((op) => op.kind === 'put');
+    const effectiveDeleteOps = normalized.filter(
+      (op) => op.kind === 'delete' && existedInHead.has(op.path)
+    );
+
+    if (putOps.length === 0 && effectiveDeleteOps.length === 0) {
+      const head = await this.getHeadCommitAndTree(options.signal);
+      return {
+        commitSha: head.commitSha,
+        treeSha: head.treeSha,
+        revisions: {},
+        deletedPaths: [],
+      };
+    }
+
+    const rollbackChanges = async (): Promise<void> => {
+      const allPaths = normalized.map((op) => op.path);
+      try {
+        await this.runGit(['reset', '-q', 'HEAD', '--', ...allPaths]);
+      } catch {
+        // Ignore reset failure if staging had not occurred yet.
+      }
+      const existingToRestore = allPaths.filter((p) => existedInHead.has(p));
+      if (existingToRestore.length > 0) {
+        await this.runGit(['checkout', '-q', '--', ...existingToRestore]).catch(() => undefined);
+      }
+      for (const op of putOps) {
+        if (!existedInHead.has(op.path)) {
+          const safe = safePaths.get(op.path);
+          if (safe) await safeUnlinkIfExists(safe);
+        }
+      }
+    };
+
+    try {
+      for (const op of putOps) {
+        const safePath = safePaths.get(op.path)!;
+        const dir = dirname(safePath);
+        await mkdir(dir, { recursive: true });
+        const tmpFile = join(dir, `.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`);
+        await writeFile(tmpFile, op.serializedContent ?? '', 'utf8');
+        await rename(tmpFile, safePath);
+      }
+
+      if (effectiveDeleteOps.length > 0) {
+        await this.runGit(['rm', '-f', '--', ...effectiveDeleteOps.map((op) => op.path)], {
+          signal: options.signal,
+        });
+      }
+      if (putOps.length > 0) {
+        await this.runGit(['add', '--', ...putOps.map((op) => op.path)], {
+          signal: options.signal,
+        });
+      }
+
+      await this.configureAuthorIfMissing();
+      let hasStagedChanges = true;
+      try {
+        await this.runGit(['diff', '--cached', '--quiet'], { signal: options.signal });
+        hasStagedChanges = false;
+      } catch {
+        hasStagedChanges = true;
+      }
+
+      if (hasStagedChanges) {
+        const msg =
+          options.commitMessage ??
+          `gitdb: atomic batch (${putOps.length} put, ${effectiveDeleteOps.length} delete)`;
+        await this.runGit(['commit', '-m', msg], { signal: options.signal });
+      }
+    } catch (err) {
+      await rollbackChanges();
+      throw err;
+    }
+
+    await this.pushHeadConfirmed(options.signal);
+
+    const head = await this.getHeadCommitAndTree(options.signal);
+    const revisions: Record<string, string> = {};
+    for (const op of putOps) {
+      const sha = await this.getLocalBlobSha(op.path, options.signal);
+      if (!sha) {
+        throw new ProviderError(`Committed batch file "${op.path}" missing blob SHA.`);
+      }
+      revisions[op.path] = sha;
+    }
+
+    return {
+      commitSha: head.commitSha,
+      treeSha: head.treeSha,
+      revisions,
+      deletedPaths: effectiveDeleteOps.map((op) => op.path),
     };
   }
 

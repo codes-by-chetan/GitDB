@@ -1,8 +1,21 @@
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createGitDBApp, type CreatedGitDBApp } from './app.js';
 import { GracefulShutdownCoordinator } from './lifecycle/shutdown.js';
+import { resolveEnvRepository } from './runtime.js';
 
 export const SERVER_APP_NAME = '@gitdb/server';
+
+function loadDotEnvIfPresent(): void {
+  const proc = process as NodeJS.Process & { loadEnvFile?: (path?: string) => void };
+  if (typeof proc.loadEnvFile === 'function' && existsSync('.env')) {
+    try {
+      proc.loadEnvFile('.env');
+    } catch {
+      // Ignore missing or unreadable .env when launched without one
+    }
+  }
+}
 
 export interface StartServerOptions {
   port?: number | undefined;
@@ -26,13 +39,20 @@ export async function startServer(
   const rawCapMb = process.env['GITDB_MEMORY_CAP_MB']?.trim();
   const memoryCapMb = rawCapMb ? Number(rawCapMb) : undefined;
 
+  const resolvedRepo = resolveEnvRepository(
+    process.env['GITDB_GITHUB_OWNER'],
+    process.env['GITDB_GITHUB_REPO']
+  );
+
+  let pendingBootstrapToken: string | undefined;
+
   const created = createGitDBApp({
     logger: options.logger ?? process.env['NODE_ENV'] !== 'test',
     trustProxy,
     runtimeOptions: {
       envPat: process.env['GITDB_GITHUB_PAT'],
-      envOwner: process.env['GITDB_GITHUB_OWNER'],
-      envRepo: process.env['GITDB_GITHUB_REPO'],
+      envOwner: resolvedRepo.owner,
+      envRepo: resolvedRepo.repo,
       envBranch: process.env['GITDB_GITHUB_BRANCH'],
       encryptionKeyRaw: process.env['GITDB_ENCRYPTION_KEY'],
       envAdminPasswordHash: process.env['GITDB_ADMIN_PASSWORD_HASH'],
@@ -43,14 +63,17 @@ export async function startServer(
       memoryCapMb,
       enableWatchdog: process.env['NODE_ENV'] !== 'test',
       onBootstrapTokenGenerated: (token) => {
-        console.info(
-          `[gitdb] Admin bootstrap token generated (single-use for initial setup): ${token}`
-        );
+        pendingBootstrapToken = token;
       },
     },
   });
 
   await created.runtime.initializeFromEnvironment();
+  if (pendingBootstrapToken && created.runtime.adminAuth.isBootstrapActive()) {
+    console.info(
+      `[gitdb] Admin bootstrap token generated (single-use for initial setup): ${pendingBootstrapToken}`
+    );
+  }
   await created.app.listen({ port, host });
   const displayHost = host === '0.0.0.0' ? '127.0.0.1' : host;
   console.info(
@@ -85,6 +108,7 @@ const isMainModule =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
+  loadDotEnvIfPresent();
   void startServer().catch((err) => {
     console.error(
       '[gitdb] Failed to start server:',

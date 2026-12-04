@@ -4,22 +4,30 @@ import {
   ConfigurationError,
   CONTROL_PLANE_PATHS,
   createDefaultRepoConfig,
+  createDefaultRepoDatabases,
   createDefaultRepoSettings,
   ForbiddenError,
   RepoCommitCoordinator,
   SchemaRegistry,
   validateRepoConfig,
+  validateRepoDatabases,
   validateRepoSettings,
   type ControlPlaneRepoProvider,
   type RepoAuthFile,
   type RepoConfigFile,
+  type RepoDatabasesFile,
   type RepoEncryptedSecretsFile,
   type RepoSchemaFile,
   type RepoSettingsFile,
   type RepositorySummary,
   type WritePrecondition,
 } from '@gitdb/core';
-import { Schema, validateCollectionName } from '@gitdb/schema';
+import {
+  DEFAULT_DATABASE_NAME,
+  Schema,
+  validateCollectionName,
+  validateDatabaseName,
+} from '@gitdb/schema';
 import { decryptJson, encryptJson } from '../auth/crypto.js';
 
 const REPO_SECRETS_AAD = 'gitdb:repo-secrets:v1';
@@ -35,6 +43,7 @@ export interface HydratedRepositoryState {
   initializedFresh: boolean;
   repoConfig: RepoConfigFile;
   settings: RepoSettingsFile;
+  databases: RepoDatabasesFile;
   auth: RepoAuthFile | null;
   secrets: DecryptedRepoSecrets;
   schemaCount: number;
@@ -64,6 +73,7 @@ export class RepoHydrator {
   private branch?: string | undefined;
   private repoConfig: RepoConfigFile = createDefaultRepoConfig();
   private settings: RepoSettingsFile = createDefaultRepoSettings();
+  private databases: RepoDatabasesFile = createDefaultRepoDatabases(true);
   private authFile: RepoAuthFile | null = null;
   private secrets: DecryptedRepoSecrets = {};
   private readonly fileRevisions = new Map<string, string>();
@@ -112,7 +122,16 @@ export class RepoHydrator {
       );
     }
 
-    // Hydrate collection schemas
+    // Hydrate databases.json (or infer backward-compatible defaults if repo predates multi-DB registry)
+    const dbControlFile = await input.provider.readControlFile(CONTROL_PLANE_PATHS.DATABASES);
+    if (dbControlFile) {
+      this.fileRevisions.set(CONTROL_PLANE_PATHS.DATABASES, dbControlFile.revision);
+      this.databases = validateRepoDatabases(JSON.parse(dbControlFile.content));
+    } else {
+      this.databases = createDefaultRepoDatabases(true);
+    }
+
+    // Hydrate collection schemas across registered databases
     const schemaCount = await this.loadAllSchemas();
 
     // Hydrate auth.json
@@ -173,6 +192,7 @@ export class RepoHydrator {
       initializedFresh: false,
       repoConfig: this.repoConfig,
       settings: this.settings,
+      databases: this.databases,
       auth: this.authFile,
       secrets: this.secrets,
       schemaCount,
@@ -185,6 +205,7 @@ export class RepoHydrator {
   }): Promise<HydratedRepositoryState> {
     this.repoConfig = createDefaultRepoConfig();
     this.settings = createDefaultRepoSettings();
+    this.databases = createDefaultRepoDatabases(true);
 
     await this.writeSerializedControlFile(
       CONTROL_PLANE_PATHS.CONFIG,
@@ -194,6 +215,11 @@ export class RepoHydrator {
     await this.writeSerializedControlFile(
       CONTROL_PLANE_PATHS.SETTINGS,
       JSON.stringify(this.settings, null, 2) + '\n',
+      { kind: 'absent' }
+    );
+    await this.writeSerializedControlFile(
+      CONTROL_PLANE_PATHS.DATABASES,
+      JSON.stringify(this.databases, null, 2) + '\n',
       { kind: 'absent' }
     );
 
@@ -229,15 +255,16 @@ export class RepoHydrator {
       initializedFresh: true,
       repoConfig: this.repoConfig,
       settings: this.settings,
+      databases: this.databases,
       auth: this.authFile,
       secrets: this.secrets,
       schemaCount: 0,
     };
   }
 
-  private async loadAllSchemas(): Promise<number> {
+  private async loadSchemasFromDir(dirPath: string, fallbackDb: string): Promise<number> {
     if (!this.provider || !this.schemas) return 0;
-    const files = await this.provider.listControlFiles(CONTROL_PLANE_PATHS.SCHEMAS_DIR);
+    const files = await this.provider.listControlFiles(dirPath);
     let loaded = 0;
 
     for (const filePath of files) {
@@ -246,10 +273,25 @@ export class RepoHydrator {
       if (!file) continue;
       this.fileRevisions.set(filePath, file.revision);
       const parsed = JSON.parse(file.content) as RepoSchemaFile;
+      const dbName = validateDatabaseName(parsed.database ?? fallbackDb);
       const collection = validateCollectionName(parsed.collection);
       const schema = Schema.fromJSON(parsed.schema);
-      this.schemas.set(collection, schema);
+      this.schemas.set(collection, schema, dbName);
       loaded++;
+    }
+    return loaded;
+  }
+
+  private async loadAllSchemas(): Promise<number> {
+    let loaded = await this.loadSchemasFromDir(
+      CONTROL_PLANE_PATHS.SCHEMAS_DIR,
+      DEFAULT_DATABASE_NAME
+    );
+    for (const dbName of Object.keys(this.databases.databases)) {
+      loaded += await this.loadSchemasFromDir(
+        `${CONTROL_PLANE_PATHS.DATABASES_DIR}/${dbName}/schemas`,
+        dbName
+      );
     }
     return loaded;
   }
@@ -307,16 +349,58 @@ export class RepoHydrator {
     return validated;
   }
 
-  public async saveSchema(collection: string, schema: Schema): Promise<void> {
+  public async saveDatabases(nextDatabases: RepoDatabasesFile): Promise<RepoDatabasesFile> {
+    const validated = validateRepoDatabases(nextDatabases);
+    await this.writeSerializedControlFile(
+      CONTROL_PLANE_PATHS.DATABASES,
+      JSON.stringify(validated, null, 2) + '\n'
+    );
+    this.databases = validated;
+    return validated;
+  }
+
+  public async ensureDatabaseRegistered(database: string): Promise<RepoDatabasesFile> {
+    const validDb = validateDatabaseName(database);
+    if (this.databases.databases[validDb]) {
+      return this.databases;
+    }
+    const next: RepoDatabasesFile = {
+      ...this.databases,
+      databases: {
+        ...this.databases.databases,
+        [validDb]: {
+          name: validDb,
+          createdAt: new Date().toISOString(),
+        },
+      },
+    };
+    return this.saveDatabases(next);
+  }
+
+  public async saveSchema(
+    collection: string,
+    schema: Schema,
+    database = DEFAULT_DATABASE_NAME
+  ): Promise<void> {
+    const validDb = validateDatabaseName(database);
     const validCollection = validateCollectionName(collection);
-    const path = `${CONTROL_PLANE_PATHS.SCHEMAS_DIR}/${validCollection}.json`;
+    await this.ensureDatabaseRegistered(validDb);
+
+    const isLegacyDefault =
+      validDb === DEFAULT_DATABASE_NAME &&
+      (this.databases.databases[DEFAULT_DATABASE_NAME]?.legacyRootLayout ?? true);
+    const path = isLegacyDefault
+      ? `${CONTROL_PLANE_PATHS.SCHEMAS_DIR}/${validCollection}.json`
+      : `${CONTROL_PLANE_PATHS.DATABASES_DIR}/${validDb}/schemas/${validCollection}.json`;
+
     const record: RepoSchemaFile = {
+      ...(isLegacyDefault ? {} : { database: validDb }),
       collection: validCollection,
       schema: schema.toSerializableSchema(),
       updatedAt: new Date().toISOString(),
     };
     await this.writeSerializedControlFile(path, JSON.stringify(record, null, 2) + '\n');
-    this.schemas?.set(validCollection, schema);
+    this.schemas?.set(validCollection, schema, validDb);
   }
 
   public async saveAuthState(auth: RepoAuthFile): Promise<void> {
@@ -346,14 +430,23 @@ export class RepoHydrator {
   /**
    * Reloads `.gitdb/*` control-plane files modified externally on GitHub (triggered by change detection).
    */
-  public async reloadChangedControlPaths(
-    changedPaths: readonly string[]
-  ): Promise<{ reloadedSettings: boolean; reloadedAuth: boolean; reloadedSchemas: string[] }> {
+  public async reloadChangedControlPaths(changedPaths: readonly string[]): Promise<{
+    reloadedSettings: boolean;
+    reloadedDatabases: boolean;
+    reloadedAuth: boolean;
+    reloadedSchemas: string[];
+  }> {
     if (!this.provider || !this.schemas) {
-      return { reloadedSettings: false, reloadedAuth: false, reloadedSchemas: [] };
+      return {
+        reloadedSettings: false,
+        reloadedDatabases: false,
+        reloadedAuth: false,
+        reloadedSchemas: [],
+      };
     }
 
     let reloadedSettings = false;
+    let reloadedDatabases = false;
     let reloadedAuth = false;
     const reloadedSchemas: string[] = [];
 
@@ -364,6 +457,13 @@ export class RepoHydrator {
           this.fileRevisions.set(path, file.revision);
           this.settings = validateRepoSettings(JSON.parse(file.content));
           reloadedSettings = true;
+        }
+      } else if (path === CONTROL_PLANE_PATHS.DATABASES) {
+        const file = await this.provider.readControlFile(path);
+        if (file) {
+          this.fileRevisions.set(path, file.revision);
+          this.databases = validateRepoDatabases(JSON.parse(file.content));
+          reloadedDatabases = true;
         }
       } else if (path === CONTROL_PLANE_PATHS.AUTH) {
         const file = await this.provider.readControlFile(path);
@@ -377,14 +477,35 @@ export class RepoHydrator {
         if (file) {
           this.fileRevisions.set(path, file.revision);
           const parsed = JSON.parse(file.content) as RepoSchemaFile;
+          const dbName = validateDatabaseName(parsed.database ?? DEFAULT_DATABASE_NAME);
           const collection = validateCollectionName(parsed.collection);
-          this.schemas.set(collection, Schema.fromJSON(parsed.schema));
-          reloadedSchemas.push(collection);
+          this.schemas.set(collection, Schema.fromJSON(parsed.schema), dbName);
+          reloadedSchemas.push(`${dbName}:${collection}`);
+        }
+      } else if (
+        path.startsWith(`${CONTROL_PLANE_PATHS.DATABASES_DIR}/`) &&
+        path.endsWith('.json')
+      ) {
+        const segments = path.slice(`${CONTROL_PLANE_PATHS.DATABASES_DIR}/`.length).split('/');
+        if (segments.length === 3 && segments[1] === 'schemas') {
+          const file = await this.provider.readControlFile(path);
+          if (file) {
+            this.fileRevisions.set(path, file.revision);
+            const parsed = JSON.parse(file.content) as RepoSchemaFile;
+            const dbName = validateDatabaseName(parsed.database ?? segments[0]);
+            const collection = validateCollectionName(parsed.collection);
+            this.schemas.set(collection, Schema.fromJSON(parsed.schema), dbName);
+            reloadedSchemas.push(`${dbName}:${collection}`);
+          }
         }
       }
     }
 
-    return { reloadedSettings, reloadedAuth, reloadedSchemas };
+    return { reloadedSettings, reloadedDatabases, reloadedAuth, reloadedSchemas };
+  }
+
+  public getDatabasesFile(): RepoDatabasesFile {
+    return this.databases;
   }
 
   public getAuthFile(): RepoAuthFile | null {

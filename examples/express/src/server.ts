@@ -1,131 +1,47 @@
-import express, { type NextFunction, type Request, type Response } from 'express';
-import {
-  GitDB,
-  GitDBClientError,
-  GitDBConflictError,
-  GitDBNotFoundError,
-  GitDBPreconditionError,
-  GitDBRateLimitError,
-  GitDBValidationError,
-  Schema,
-} from '@gitdb/client';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createExpressApp } from './app.js';
 
-const endpoint = process.env['GITDB_URL'] ?? 'http://127.0.0.1:3000';
-const apiKey = process.env['GITDB_API_KEY'] ?? 'replace_with_env_api_key';
+const bundle = createExpressApp();
 
-const db = new GitDB({ endpoint, apiKey });
-const User = db.model(
-  'users',
-  new Schema({
-    name: { type: String, required: true, minLength: 2 },
-    email: { type: String, required: true },
-  })
-);
+export const expressApp = bundle.app;
+export { createExpressApp } from './app.js';
 
-export const expressApp = express();
-expressApp.use(express.json());
-
-expressApp.post('/users', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const body = req.body as { name: string; email: string };
-    const created = await User.create(body);
-    res.setHeader('ETag', `"${created.revision}"`);
-    res.status(201).json(created);
-  } catch (err) {
-    next(err);
+function isDirectEntrypoint(): boolean {
+  const argPath = process.argv[1];
+  if (!argPath) {
+    return false;
   }
-});
+  const currentFile = fileURLToPath(import.meta.url);
+  return resolve(argPath) === resolve(currentFile) || argPath.endsWith('server.js');
+}
 
-expressApp.get('/users', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const limit = typeof req.query['limit'] === 'string' ? Number(req.query['limit']) : 20;
-    const cursor = typeof req.query['cursor'] === 'string' ? req.query['cursor'] : undefined;
-    const page = await User.list({ limit, cursor });
-    res.json(page);
-  } catch (err) {
-    next(err);
-  }
-});
+if (isDirectEntrypoint()) {
+  const { port, host, gitdbUrl, hasConfiguredApiKey, isEphemeralAuthSecret } = bundle.config;
 
-expressApp.get('/users/:id', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const record = await User.findById(String(req.params['id']));
-    if (!record) {
-      res.status(404).json({ error: 'User not found' });
-      return;
+  const server = expressApp.listen(port, host, () => {
+    console.info(`[express-example] Web UI & API listening on http://${host}:${port}`);
+    console.info(`[express-example] Configured GitDB server: ${gitdbUrl}`);
+    if (!hasConfiguredApiKey) {
+      console.warn(
+        '[express-example] GITDB_API_KEY is missing or still a placeholder. Create a scoped API key in GitDB Studio -> API Access Keys and add it to .env.'
+      );
     }
-    res.setHeader('ETag', `"${record.revision}"`);
-    res.json(record);
-  } catch (err) {
-    next(err);
-  }
-});
-
-expressApp.patch('/users/:id', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const ifMatch =
-      req
-        .header('if-match')
-        ?.replace(/^W\/|"/g, '')
-        .trim() ?? '';
-    const updated = await User.updateById(
-      String(req.params['id']),
-      req.body as { name?: string; email?: string },
-      { revision: ifMatch }
-    );
-    res.setHeader('ETag', `"${updated.revision}"`);
-    res.json(updated);
-  } catch (err) {
-    next(err);
-  }
-});
-
-expressApp.delete('/users/:id', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const ifMatch =
-      req
-        .header('if-match')
-        ?.replace(/^W\/|"/g, '')
-        .trim() ?? '';
-    const deleted = await User.deleteById(String(req.params['id']), { revision: ifMatch });
-    res.json(deleted);
-  } catch (err) {
-    next(err);
-  }
-});
-
-expressApp.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  if (err instanceof GitDBValidationError) {
-    res.status(422).json({ error: err.message, issues: err.issues });
-    return;
-  }
-  if (err instanceof GitDBNotFoundError) {
-    res.status(404).json({ error: err.message });
-    return;
-  }
-  if (err instanceof GitDBPreconditionError) {
-    res.status(412).json({ error: err.message });
-    return;
-  }
-  if (err instanceof GitDBConflictError) {
-    res.status(409).json({ error: err.message });
-    return;
-  }
-  if (err instanceof GitDBRateLimitError) {
-    if (err.retryAfterSeconds) res.setHeader('Retry-After', String(err.retryAfterSeconds));
-    res.status(429).json({ error: err.message });
-    return;
-  }
-  if (err instanceof GitDBClientError) {
-    res.status(err.status).json({ error: err.message });
-    return;
-  }
-  res.status(500).json({ error: 'Internal backend error' });
-});
-
-if (process.argv[1]?.endsWith('server.js')) {
-  const port = Number(process.env['PORT'] ?? 4000);
-  expressApp.listen(port, () => {
-    console.log(`Express + GitDB example listening on http://127.0.0.1:${port}`);
+    if (isEphemeralAuthSecret) {
+      console.info(
+        '[express-example] Using ephemeral EXPRESS_AUTH_SECRET for this dev run (set EXPRESS_AUTH_SECRET in .env to preserve sessions across restarts).'
+      );
+    }
   });
+
+  const shutdown = (signal: string): void => {
+    console.info(`[express-example] Received ${signal}, shutting down HTTP server...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 5000).unref();
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }

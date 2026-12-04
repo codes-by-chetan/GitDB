@@ -1,10 +1,12 @@
 import {
   assertValidationPassed,
   assertValidObjectId,
+  DEFAULT_DATABASE_NAME,
   Schema,
   SchemaValidationError,
   validateCollectionName,
   validateCreate,
+  validateDatabaseName,
   validatePatch,
   validateReplace,
   type FieldOptionsInput,
@@ -171,17 +173,27 @@ function requireRevision(revision: string): string {
  * Deliberately omits `find()`, `findOne()`, `updateMany()`, and arbitrary multi-doc scans in v1.
  */
 export class Model<TDocument extends Record<string, unknown> = Record<string, unknown>> {
+  public readonly database: string;
   public readonly collection: string;
   public readonly schema: Schema;
   private readonly http: GitDBHttpClient;
 
-  constructor(collection: string, schema: Schema, http: GitDBHttpClient) {
+  constructor(
+    collection: string,
+    schema: Schema,
+    http: GitDBHttpClient,
+    database = DEFAULT_DATABASE_NAME
+  ) {
+    this.database = validateDatabaseName(database);
     this.collection = validateCollectionName(collection);
     this.schema = schema;
     this.http = http;
   }
 
   private collectionBasePath(): string {
+    if (this.database !== DEFAULT_DATABASE_NAME) {
+      return `/api/v1/databases/${encodeURIComponent(this.database)}/collections/${encodeURIComponent(this.collection)}/documents`;
+    }
     return `/api/v1/collections/${encodeURIComponent(this.collection)}/documents`;
   }
 

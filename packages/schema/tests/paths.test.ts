@@ -2,12 +2,17 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   collectionPrefix,
+  databaseCollectionPrefix,
+  databaseDocumentPath,
+  DEFAULT_DATABASE_NAME,
   documentPath,
   generateObjectId,
+  parseDatabaseDocumentPath,
   parseDocumentPath,
   SchemaValidationError,
   sha256Hex,
   validateCollectionName,
+  validateDatabaseName,
 } from '../src/index.js';
 
 describe('path derivation and collection validation', () => {
@@ -52,5 +57,62 @@ describe('path derivation and collection validation', () => {
       buckets.add(segment);
     }
     expect(buckets.size).toBeGreaterThan(50);
+  });
+
+  it('derives and parses database-scoped paths and legacy default paths safely', () => {
+    const id = '674d9b20a3f92c8b71000001';
+    const digest = createHash('sha256').update(id).digest('hex');
+
+    expect(databaseCollectionPrefix('app_prod', 'users')).toBe(
+      'databases/app_prod/collections/users'
+    );
+
+    const dbPath1x2 = databaseDocumentPath('app_prod', 'users', id);
+    expect(dbPath1x2).toBe(`databases/app_prod/collections/users/${digest.slice(0, 2)}/${id}.json`);
+    expect(parseDatabaseDocumentPath(dbPath1x2, 'sha256-prefix-1x2')).toEqual({
+      database: 'app_prod',
+      collection: 'users',
+      id,
+    });
+
+    const dbPath2x2 = databaseDocumentPath('app_prod', 'users', id, 'sha256-prefix-2x2');
+    expect(dbPath2x2).toBe(
+      `databases/app_prod/collections/users/${digest.slice(0, 2)}/${digest.slice(2, 4)}/${id}.json`
+    );
+    expect(parseDatabaseDocumentPath(dbPath2x2, 'sha256-prefix-2x2')).toEqual({
+      database: 'app_prod',
+      collection: 'users',
+      id,
+    });
+
+    // Legacy root path resolves cleanly to default DB when enabled and rejects when disabled
+    const legacyPath = databaseDocumentPath(
+      DEFAULT_DATABASE_NAME,
+      'users',
+      id,
+      'sha256-prefix-1x2',
+      {
+        legacyRoot: true,
+      }
+    );
+    expect(legacyPath).toBe(`collections/users/${digest.slice(0, 2)}/${id}.json`);
+    expect(parseDatabaseDocumentPath(legacyPath, 'sha256-prefix-1x2')).toEqual({
+      database: 'default',
+      collection: 'users',
+      id,
+    });
+    expect(
+      parseDatabaseDocumentPath(legacyPath, 'sha256-prefix-1x2', { allowLegacyDefaultRoot: false })
+    ).toBeNull();
+
+    // Bad database names & traversal rejection
+    for (const badDb of ['../evil', 'AdminDB', 'admin', 'local', 'config', 'gitdb', 'a/b', '']) {
+      expect(() => validateDatabaseName(badDb)).toThrow(SchemaValidationError);
+    }
+    expect(
+      parseDatabaseDocumentPath(
+        `databases/admin/collections/users/${digest.slice(0, 2)}/${id}.json`
+      )
+    ).toBeNull();
   });
 });

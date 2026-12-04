@@ -2,6 +2,9 @@ import {
   ConflictError,
   NotFoundError,
   ProviderError,
+  type BatchCommitOptions,
+  type BatchCommitResult,
+  type CommitBatchOperation,
   type CommitResult,
   type ControlPlaneFile,
   type ControlPlaneRepoProvider,
@@ -20,6 +23,7 @@ import {
 } from '@gitdb/core';
 import { isValidObjectId, sanitizePayload } from '@gitdb/schema';
 import { encodeRepoPath, GitHubRestClient } from './client.js';
+import { applyGitHubBatchCommit } from './git-data-batch.js';
 import { listPathsFromTrees } from './list-paths.js';
 
 interface ContentsApiGetResponse {
@@ -266,6 +270,18 @@ export class GitHubStorageProvider
       commitSha: res.commit?.sha,
       treeSha: res.commit?.tree?.sha,
     };
+  }
+
+  public async applyBatch(
+    operations: readonly CommitBatchOperation[],
+    options: BatchCommitOptions = {}
+  ): Promise<BatchCommitResult> {
+    return applyGitHubBatchCommit(
+      this.client,
+      { owner: this.owner, repo: this.repo, branch: this.branch },
+      operations,
+      options
+    );
   }
 
   public async listPaths(

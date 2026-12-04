@@ -147,11 +147,13 @@ export class GitHubRestClient {
     try {
       response = await this.fetchFn(url, {
         method,
+        ...(method === 'GET' ? { cache: 'no-store' as const } : {}),
         headers: {
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': 'GitDB/0.1',
           Authorization: `Bearer ${this.pat}`,
+          ...(method === 'GET' ? { 'Cache-Control': 'no-cache' } : {}),
           ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
@@ -247,9 +249,11 @@ export class GitHubRestClient {
       if (
         lower.includes('sha') ||
         lower.includes('does not match') ||
-        lower.includes('already exists')
+        lower.includes('already exists') ||
+        lower.includes('fast forward') ||
+        lower.includes('fast-forward')
       ) {
-        return new ConflictError('GitHub revision precondition failed or file already exists.');
+        return new ConflictError('GitHub revision precondition failed or conflict occurred.');
       }
       return new ProviderError(`GitHub rejected request: ${safeMessage}`, {
         httpStatus: 422,

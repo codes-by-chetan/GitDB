@@ -2,6 +2,7 @@ import {
   AUTH_FILE_VERSION,
   ConfigurationError,
   createDefaultRepoConfig,
+  createDefaultRepoDatabases,
   createDefaultRepoSettings,
   DocumentLRU,
   GitDBEngine,
@@ -29,6 +30,7 @@ import {
   type ProbeEnv,
   type RepoApiKeyRecord,
   type RepoConfigFile,
+  type RepoDatabasesFile,
   type RepoSettingsFile,
   type RepositorySummary,
   type StorageMode,
@@ -44,9 +46,15 @@ import {
 } from '@gitdb/provider-local-git';
 import {
   COLLECTION_NAME_REGEX,
+  DATABASE_NAME_REGEX,
+  databaseCollectionsRoot,
+  DEFAULT_DATABASE_NAME,
+  DEFAULT_DATABASES_ROOT,
   RESERVED_COLLECTION_NAMES,
+  RESERVED_DATABASE_NAMES,
   Schema,
   validateCollectionName,
+  validateDatabaseName,
 } from '@gitdb/schema';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -94,9 +102,48 @@ export interface ConnectRepositoryOptions {
   initialAdmin?: { username: string; password: string } | undefined;
 }
 
+/**
+ * Parses `GITDB_GITHUB_OWNER` and `GITDB_GITHUB_REPO` from either split variables,
+ * `owner/repo` shorthand, or a full `https://github.com/owner/repo` URL.
+ */
+export function resolveEnvRepository(
+  rawOwner?: string,
+  rawRepo?: string
+): { owner?: string; repo?: string } {
+  let owner = rawOwner?.trim() || undefined;
+  let repo = rawRepo?.trim() || undefined;
+  if (repo) {
+    const ghUrlMatch = /^https?:\/\/github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(repo);
+    if (ghUrlMatch) {
+      owner = owner ?? ghUrlMatch[1];
+      repo = ghUrlMatch[2];
+    } else if (repo.includes('/')) {
+      const parts = repo
+        .replace(/\.git$/i, '')
+        .split('/')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parts.length >= 2) {
+        owner = owner ?? parts[0];
+        repo = parts[1];
+      }
+    }
+  }
+  return {
+    ...(owner ? { owner } : {}),
+    ...(repo ? { repo } : {}),
+  };
+}
+
 export interface CollectionSummaryItem {
   name: string;
   hasSchema: boolean;
+}
+
+export interface DatabaseSummaryItem {
+  name: string;
+  createdAt: string | null;
+  legacyRootLayout: boolean;
 }
 
 export interface ReadinessSummary {
@@ -148,6 +195,7 @@ export class GitDBServerRuntime {
   private lifecycleReason?: string | undefined;
   private repoConfig: RepoConfigFile = createDefaultRepoConfig();
   private settings: RepoSettingsFile = createDefaultRepoSettings();
+  private databases: RepoDatabasesFile = createDefaultRepoDatabases(true);
   private rawProvider?: GitHubStorageProvider | undefined;
   private localGitProvider?: LocalGitStorageProvider | undefined;
   private syncCoordinator?: LocalGitSyncCoordinator | undefined;
@@ -167,8 +215,9 @@ export class GitDBServerRuntime {
     this.allowInsecureLocalhostTest = Boolean(options.allowInsecureLocalhostTest);
     this.metadataIndexBytes = options.metadataIndexBytes ?? 8 * 1024 * 1024;
     this.fetchFn = options.fetchFn;
-    this.envOwner = options.envOwner?.trim() || undefined;
-    this.envRepo = options.envRepo?.trim() || undefined;
+    const resolvedEnvRepo = resolveEnvRepository(options.envOwner, options.envRepo);
+    this.envOwner = resolvedEnvRepo.owner;
+    this.envRepo = resolvedEnvRepo.repo;
     this.envBranch = options.envBranch?.trim() || undefined;
 
     this.patStore = new PatStore({
@@ -450,6 +499,7 @@ export class GitDBServerRuntime {
 
     this.repoConfig = hydrated.repoConfig;
     this.settings = hydrated.settings;
+    this.databases = hydrated.databases;
     this.connectedRepo = hydrated.repository;
     this.connectedBranch = hydrated.branch;
     this.rawProvider = provider;
@@ -475,9 +525,13 @@ export class GitDBServerRuntime {
       maxMetadataBytes: this.metadataIndexBytes,
       onControlPlaneChanges: async (changedPaths) => {
         const reloaded = await this.hydrator.reloadChangedControlPaths(changedPaths);
+        if (reloaded.reloadedDatabases) {
+          this.databases = this.hydrator.getDatabasesFile();
+          this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+        }
         if (reloaded.reloadedSettings) {
           this.settings = this.hydrator.getSettings();
-          this.engine?.updateConfig(this.repoConfig, this.settings);
+          this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
           this.cache.updatePolicy(this.settings.cache.freshnessPolicy, this.settings.cache.ttlMs);
           this.scheduler.updateLimits({
             maxConcurrent: this.settings.rateLimit.maxConcurrent,
@@ -499,6 +553,7 @@ export class GitDBServerRuntime {
       controlProvider: provider,
       repoConfig: this.repoConfig,
       settings: this.settings,
+      databases: this.databases,
       schemas: this.schemas,
       locks: this.locks,
       coordinator: this.coordinator,
@@ -708,9 +763,13 @@ export class GitDBServerRuntime {
       watchdog: this.memoryWatchdog,
       onControlPlaneChanges: async (changedPaths) => {
         const reloaded = await this.hydrator.reloadChangedControlPaths(changedPaths);
+        if (reloaded.reloadedDatabases) {
+          this.databases = this.hydrator.getDatabasesFile();
+          this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+        }
         if (reloaded.reloadedSettings) {
           this.settings = this.hydrator.getSettings();
-          this.engine?.updateConfig(this.repoConfig, this.settings);
+          this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
         }
         if (reloaded.reloadedAuth) {
           const authFile = this.hydrator.getAuthFile();
@@ -934,11 +993,113 @@ export class GitDBServerRuntime {
     await this.hydrator.saveAuthState(rotated);
   }
 
-  public async saveCollectionSchema(collection: string, schema: Schema): Promise<void> {
+  public async saveCollectionSchema(
+    collection: string,
+    schema: Schema,
+    database = DEFAULT_DATABASE_NAME
+  ): Promise<void> {
     if (this.lifecycleState !== 'ready') {
       throw new ServiceUnavailableError('Repository is not hydrated.');
     }
-    await this.hydrator.saveSchema(collection, schema);
+    await this.hydrator.saveSchema(collection, schema, database);
+    this.databases = this.hydrator.getDatabasesFile();
+    this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+  }
+
+  public async listDatabasesSummary(signal?: AbortSignal): Promise<DatabaseSummaryItem[]> {
+    const names = new Set<string>([
+      DEFAULT_DATABASE_NAME,
+      ...Object.keys(this.databases.databases),
+      ...this.schemas.listDatabases(),
+    ]);
+
+    const activeProvider = this.localGitProvider ?? this.rawProvider;
+    if (activeProvider) {
+      const treeProvider: TreeInspectionProvider = activeProvider;
+      try {
+        const head = await activeProvider.getRepositoryHead(signal);
+        const rootTree = await treeProvider.getTree(head.treeSha, { recursive: false, signal });
+        const dbDir = rootTree.entries.find(
+          (e) => e.type === 'tree' && e.path === DEFAULT_DATABASES_ROOT
+        );
+        if (dbDir) {
+          const dbTree = await treeProvider.getTree(dbDir.sha, { recursive: false, signal });
+          for (const entry of dbTree.entries) {
+            if (
+              entry.type === 'tree' &&
+              DATABASE_NAME_REGEX.test(entry.path) &&
+              !RESERVED_DATABASE_NAMES.has(entry.path)
+            ) {
+              names.add(validateDatabaseName(entry.path));
+            }
+          }
+        }
+      } catch {
+        // Fallback cleanly to known databases when remote tree is absent/unborn.
+      }
+    }
+
+    return Array.from(names)
+      .sort()
+      .map((name) => {
+        const meta = this.databases.databases[name];
+        return {
+          name,
+          createdAt: meta?.createdAt ?? null,
+          legacyRootLayout:
+            name === DEFAULT_DATABASE_NAME ? (meta?.legacyRootLayout ?? true) : false,
+        };
+      });
+  }
+
+  public async createDatabase(name: string): Promise<DatabaseSummaryItem> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const validDb = validateDatabaseName(name);
+    const existing = this.databases.databases[validDb];
+    if (existing) {
+      return {
+        name: validDb,
+        createdAt: existing.createdAt,
+        legacyRootLayout: Boolean(existing.legacyRootLayout),
+      };
+    }
+    this.databases = await this.hydrator.ensureDatabaseRegistered(validDb);
+    this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+    const created = this.databases.databases[validDb]!;
+    return {
+      name: validDb,
+      createdAt: created.createdAt,
+      legacyRootLayout: Boolean(created.legacyRootLayout),
+    };
+  }
+
+  public async deleteDatabase(name: string): Promise<{ deleted: true; name: string }> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const validDb = validateDatabaseName(name);
+    if (validDb === DEFAULT_DATABASE_NAME) {
+      throw new ConfigurationError('Cannot delete the default database.');
+    }
+    const existingCollections = await this.listCollectionsSummary(undefined, validDb);
+    if (existingCollections.length > 0) {
+      throw new ConfigurationError(
+        `Database "${validDb}" still contains ${existingCollections.length} collection(s) or schema(s) and cannot be deleted while non-empty.`
+      );
+    }
+    if (this.databases.databases[validDb]) {
+      const nextEntries = { ...this.databases.databases };
+      delete nextEntries[validDb];
+      this.databases = await this.hydrator.saveDatabases({
+        ...this.databases,
+        databases: nextEntries,
+      });
+      this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+    }
+    this.schemas.clear(validDb);
+    return { deleted: true, name: validDb };
   }
 
   public async createApiKey(
@@ -960,8 +1121,12 @@ export class GitDBServerRuntime {
     return created;
   }
 
-  public async listCollectionsSummary(signal?: AbortSignal): Promise<CollectionSummaryItem[]> {
-    const names = new Set<string>(this.schemas.listCollections());
+  public async listCollectionsSummary(
+    signal?: AbortSignal,
+    database = DEFAULT_DATABASE_NAME
+  ): Promise<CollectionSummaryItem[]> {
+    const validDb = validateDatabaseName(database);
+    const names = new Set<string>(this.schemas.listCollections(validDb));
 
     const activeProvider = this.localGitProvider ?? this.rawProvider;
     if (activeProvider) {
@@ -969,7 +1134,12 @@ export class GitDBServerRuntime {
       try {
         const head = await activeProvider.getRepositoryHead(signal);
         const rootTree = await treeProvider.getTree(head.treeSha, { recursive: false, signal });
-        const rootParts = this.repoConfig.collectionsRoot.split('/').filter(Boolean);
+        const dbCollectionsRoot = databaseCollectionsRoot(validDb, {
+          collectionsRoot: this.repoConfig.collectionsRoot,
+          legacyRoot:
+            this.engine?.isLegacyRootDatabase(validDb) ?? validDb === DEFAULT_DATABASE_NAME,
+        });
+        const rootParts = dbCollectionsRoot.split('/').filter(Boolean);
 
         let currentTreeSha: string | undefined = rootTree.sha;
         let currentEntries = rootTree.entries;
@@ -1005,7 +1175,7 @@ export class GitDBServerRuntime {
       .sort()
       .map((name) => ({
         name,
-        hasSchema: this.schemas.has(name),
+        hasSchema: this.schemas.has(name, validDb),
       }));
   }
 

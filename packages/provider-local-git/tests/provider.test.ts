@@ -107,6 +107,49 @@ describe('LocalGitStorageProvider CRUD & Non-Fast-Forward Conflict Safety (TASK-
       await expect(provider.deleteDocument(docPath, created.revision)).rejects.toBeInstanceOf(
         NotFoundError
       );
+
+      // Atomic multi-file applyBatch creates doc + index in a single Git commit and cleans up on conflict
+      const batchDocPath = 'databases/app/collections/users/aa/507f1f77bcf86cd799439012.json';
+      const batchIdxPath = 'databases/app/indexes/uniq_email/aa/idx1.json';
+      const batchResult = await provider.applyBatch(
+        [
+          {
+            kind: 'put',
+            path: batchDocPath,
+            content: { _id: '507f1f77bcf86cd799439012', email: 'grace@example.com' },
+            precondition: { kind: 'absent' },
+          },
+          {
+            kind: 'put',
+            path: batchIdxPath,
+            content: { _id: '507f1f77bcf86cd799439012' },
+            precondition: { kind: 'absent' },
+          },
+        ],
+        { commitMessage: 'atomic batch test' }
+      );
+      expect(batchResult.revisions[batchDocPath]).toBeTruthy();
+      expect(batchResult.revisions[batchIdxPath]).toBeTruthy();
+
+      // Failing precondition in second op prevents mutating the first path (clean working tree preserved)
+      await expect(
+        provider.applyBatch([
+          {
+            kind: 'put',
+            path: batchDocPath,
+            content: { _id: '507f1f77bcf86cd799439012', email: 'changed@example.com' },
+            precondition: { kind: 'revision', revision: batchResult.revisions[batchDocPath]! },
+          },
+          {
+            kind: 'put',
+            path: batchIdxPath,
+            content: { _id: '507f1f77bcf86cd799439012' },
+            precondition: { kind: 'absent' }, // collides!
+          },
+        ])
+      ).rejects.toBeInstanceOf(ConflictError);
+
+      expect(readFileSync(join(primaryClone, batchDocPath), 'utf8')).toContain('grace@example.com');
     } finally {
       rmSync(tempBase, { recursive: true, force: true });
     }

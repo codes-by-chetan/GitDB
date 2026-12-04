@@ -25,6 +25,7 @@ export function buildOpenApiSpec(serverUrl = '/'): Record<string, unknown> {
     servers: [{ url: serverUrl }],
     tags: [
       { name: 'Health', description: 'Liveness and readiness probes' },
+      { name: 'Databases', description: 'Logical database discovery' },
       { name: 'Collections', description: 'Collection discovery and schema inspection' },
       { name: 'Documents', description: 'JSON document CRUD with ETag / If-Match' },
     ],
@@ -96,6 +97,33 @@ export function buildOpenApiSpec(serverUrl = '/'): Record<string, unknown> {
           summary: 'OpenAPI 3.1 document',
           responses: {
             '200': { description: 'OpenAPI specification JSON' },
+          },
+        },
+      },
+      '/api/v1/databases': {
+        get: {
+          tags: ['Databases'],
+          summary: 'List accessible logical databases',
+          security: apiKeySecurity,
+          responses: {
+            '200': { description: 'Accessible databases summary' },
+            '401': errorResponse('Missing or invalid API key'),
+            '403': errorResponse('Insufficient scope'),
+            '503': errorResponse('Server not ready'),
+          },
+        },
+      },
+      '/api/v1/databases/{db}/collections': {
+        get: {
+          tags: ['Collections'],
+          summary: 'List collections within a logical database',
+          security: apiKeySecurity,
+          parameters: [{ name: 'db', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Accessible collections summary for database' },
+            '401': errorResponse('Missing or invalid API key'),
+            '403': errorResponse('Insufficient scope or database authorization'),
+            '503': errorResponse('Server not ready'),
           },
         },
       },

@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AdminApiError, adminFetch } from '../api/client.js';
+import { IconGitBranch, IconRefresh } from '../components/Icons.js';
+import { LoadingSpinner, SkeletonCards } from '../components/Loading.js';
+import { useAsyncResource } from '../state/useAsyncResource.js';
 
 interface LocalGitSyncStatus {
   syncState: 'idle' | 'fetching' | 'pushing' | 'conflicted' | 'degraded';
@@ -43,19 +46,21 @@ function formatMiB(bytes?: number): string {
 }
 
 export function SyncPage() {
-  const [status, setStatus] = useState<SyncStatusResponse | null>(null);
+  const {
+    data: status,
+    loading,
+    refreshing,
+    error: loadError,
+    reload,
+  } = useAsyncResource<SyncStatusResponse>(
+    (signal) => adminFetch<SyncStatusResponse>('/admin/sync/status', { signal }),
+    'sync',
+    { fallbackError: 'Failed to load sync status.', clearOnScopeChange: false }
+  );
+
   const [busy, setBusy] = useState(false);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const res = await adminFetch<SyncStatusResponse>('/admin/sync/status');
-    setStatus(res);
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const handleFetch = async (): Promise<void> => {
     setBusy(true);
@@ -66,7 +71,7 @@ export function SyncPage() {
       setResultMsg(
         `Fetch finished (state: ${res.syncState}, local HEAD: ${res.localHeadSha?.slice(0, 10) ?? '—'}).`
       );
-      await load();
+      await reload({ clearStale: false });
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Fetch failed.');
     } finally {
@@ -83,7 +88,7 @@ export function SyncPage() {
       setResultMsg(
         `Push finished (state: ${res.syncState}, pending: ${res.pendingCommits}, remote HEAD: ${res.remoteHeadSha?.slice(0, 10) ?? '—'}).`
       );
-      await load();
+      await reload({ clearStale: false });
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Push failed.');
     } finally {
@@ -114,7 +119,7 @@ export function SyncPage() {
             : `Remote HEAD unchanged (${sha}, 0 tree requests).`
         );
       }
-      await load();
+      await reload({ clearStale: false });
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Sync reconcile failed.');
     } finally {
@@ -125,15 +130,41 @@ export function SyncPage() {
   const isLocalGit = status?.activeMode === 'local-git';
   const localGit = status?.localGit;
   const tracker = status?.remoteTracker;
+  const indexMaxBytes = tracker?.index.maxBytes ?? 0;
+  const indexBytes = tracker?.index.bytes ?? 0;
+  const indexPct =
+    indexMaxBytes > 0 ? Math.min(100, Math.round((indexBytes / indexMaxBytes) * 100)) : 0;
 
   return (
     <div>
-      <div
-        className="row"
-        style={{ justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}
-      >
-        <h2 style={{ margin: 0 }}>Sync Manager</h2>
-        <div className="row" style={{ gap: 8 }}>
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">Sync &amp; Change Reconciliation</h2>
+          <p className="page-desc">
+            Track remote HEAD commits, fast-forward peer changes safely without blind auto-merges,
+            and inspect bounded metadata index pressure.
+          </p>
+        </div>
+
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            disabled={loading || refreshing}
+            onClick={() => void reload({ clearStale: false })}
+          >
+            {loading || refreshing ? (
+              <>
+                <LoadingSpinner size="sm" />
+                <span>Refreshing…</span>
+              </>
+            ) : (
+              <>
+                <IconRefresh size={14} />
+                <span>Refresh</span>
+              </>
+            )}
+          </button>
           {isLocalGit ? (
             <>
               <button
@@ -142,7 +173,14 @@ export function SyncPage() {
                 disabled={busy}
                 onClick={() => void handleFetch()}
               >
-                Fetch &amp; Reconcile
+                {busy ? (
+                  <>
+                    <LoadingSpinner size="sm" />
+                    <span>Syncing…</span>
+                  </>
+                ) : (
+                  'Fetch & Reconcile'
+                )}
               </button>
               <button
                 type="button"
@@ -150,7 +188,14 @@ export function SyncPage() {
                 disabled={busy}
                 onClick={() => void handlePush()}
               >
-                Push Pending Commits
+                {busy ? (
+                  <>
+                    <LoadingSpinner size="sm" />
+                    <span>Pushing…</span>
+                  </>
+                ) : (
+                  'Push Pending Commits'
+                )}
               </button>
             </>
           ) : (
@@ -160,32 +205,44 @@ export function SyncPage() {
               disabled={busy}
               onClick={() => void handleReconcile()}
             >
-              Reconcile With GitHub Now
+              {busy ? (
+                <>
+                  <LoadingSpinner size="sm" />
+                  <span>Reconciling…</span>
+                </>
+              ) : (
+                <>
+                  <IconGitBranch size={14} />
+                  <span>Reconcile With GitHub Now</span>
+                </>
+              )}
             </button>
           )}
         </div>
       </div>
 
-      {error && <div className="banner banner-err">{error}</div>}
+      {(error ?? loadError) && <div className="banner banner-err">{error ?? loadError}</div>}
       {resultMsg && <div className="banner banner-ok">{resultMsg}</div>}
+      {loading && !status ? <SkeletonCards count={2} columns={2} /> : null}
       {localGit?.syncState === 'conflicted' && (
         <div className="banner banner-warn">
-          Local clone diverged from remote origin. Automatic force-push is disabled; inspect the
-          branches and reconcile manually.
+          Local clone history diverged from origin. Automatic <span className="mono">--force</span>{' '}
+          is disabled; inspect local vs remote commits and reconcile manually.
         </div>
       )}
 
       {isLocalGit && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3>Local-Git Synchronization</h3>
+        <div className="card">
+          <div className="card-header">
+            <h3 style={{ margin: 0 }}>Local-Git Clone Sync Pipeline</h3>
+            <span
+              className={`badge ${localGit?.syncState === 'conflicted' || localGit?.syncState === 'degraded' ? 'badge-err' : 'badge-ok'}`}
+            >
+              {localGit?.syncState ?? 'idle'}
+            </span>
+          </div>
           <table>
             <tbody>
-              <tr>
-                <th>Sync State</th>
-                <td>
-                  <span className="badge badge-ok">{localGit?.syncState ?? 'idle'}</span>
-                </td>
-              </tr>
               <tr>
                 <th>Local HEAD SHA</th>
                 <td className="mono">{localGit?.localHeadSha ?? '—'}</td>
@@ -196,26 +253,26 @@ export function SyncPage() {
               </tr>
               <tr>
                 <th>Pending Commits Ahead</th>
-                <td>{localGit?.pendingCommits ?? 0}</td>
+                <td className="mono">{localGit?.pendingCommits ?? 0}</td>
               </tr>
               <tr>
                 <th>Workspace Disk Free</th>
-                <td>{formatMiB(localGit?.diskFreeBytes)}</td>
+                <td className="mono">{formatMiB(localGit?.diskFreeBytes)}</td>
               </tr>
               <tr>
                 <th>Last Successful Fetch</th>
-                <td>{localGit?.lastSuccessfulFetchAt ?? '—'}</td>
+                <td className="mono">{localGit?.lastSuccessfulFetchAt ?? '—'}</td>
               </tr>
               <tr>
                 <th>Last Successful Push</th>
-                <td>{localGit?.lastSuccessfulPushAt ?? '—'}</td>
+                <td className="mono">{localGit?.lastSuccessfulPushAt ?? '—'}</td>
               </tr>
               <tr>
-                <th>Sync Errors Total</th>
-                <td>{localGit?.syncErrorsTotal ?? 0}</td>
+                <th>Sync Errors Observed</th>
+                <td className="mono">{localGit?.syncErrorsTotal ?? 0}</td>
               </tr>
               <tr>
-                <th>Last Error</th>
+                <th>Last Sync Error</th>
                 <td className="mono">{localGit?.lastError ?? 'None'}</td>
               </tr>
             </tbody>
@@ -223,37 +280,52 @@ export function SyncPage() {
         </div>
       )}
 
-      <div className="card">
-        <h3>Remote State Tracker (GitHub API / Metadata Index)</h3>
-        <table>
-          <tbody>
-            <tr>
-              <th>Active Storage Mode</th>
-              <td className="mono">{status?.activeMode ?? 'github-api'}</td>
-            </tr>
-            <tr>
-              <th>Observed Commit SHA</th>
-              <td className="mono">{tracker?.observedCommitSha ?? 'Not synced yet'}</td>
-            </tr>
-            <tr>
-              <th>Tracked Tree/Blob Entries</th>
-              <td>
-                {tracker?.index.entries ?? 0} entries (
-                {Math.round((tracker?.index.bytes ?? 0) / 1024)} KB /{' '}
-                {Math.round((tracker?.index.maxBytes ?? 0) / 1024)} KB)
-              </td>
-            </tr>
-            <tr>
-              <th>Last Sync</th>
-              <td>{tracker?.lastSyncAt ?? '—'}</td>
-            </tr>
-            <tr>
-              <th>Last Error</th>
-              <td className="mono">{tracker?.lastSyncError ?? 'None'}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      {status && (
+        <div className="card">
+          <div className="card-header">
+            <h3 style={{ margin: 0 }}>Hierarchical Remote Tracker &amp; Metadata Index</h3>
+            <span className="badge badge-accent">{status?.activeMode ?? 'github-api'}</span>
+          </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+              <span className="stat-label">BoundedMetadataIndex Occupancy</span>
+              <span className="mono">
+                {Math.round(indexBytes / 1024)} / {Math.round(indexMaxBytes / 1024)} KB ({indexPct}
+                %)
+              </span>
+            </div>
+            <div className="meter-track">
+              <div className="meter-fill info" style={{ width: `${indexPct}%` }} />
+            </div>
+          </div>
+
+          <table>
+            <tbody>
+              <tr>
+                <th>Observed Commit SHA</th>
+                <td className="mono">{tracker?.observedCommitSha ?? 'Not synced yet'}</td>
+              </tr>
+              <tr>
+                <th>Observed Root Tree SHA</th>
+                <td className="mono">{tracker?.observedRootTreeSha ?? '—'}</td>
+              </tr>
+              <tr>
+                <th>Tracked Tree / Blob SHAs</th>
+                <td className="mono">{tracker?.index.entries ?? 0} entries</td>
+              </tr>
+              <tr>
+                <th>Last Sync Timestamp</th>
+                <td className="mono">{tracker?.lastSyncAt ?? '—'}</td>
+              </tr>
+              <tr>
+                <th>Last Tracker Error</th>
+                <td className="mono">{tracker?.lastSyncError ?? 'None'}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

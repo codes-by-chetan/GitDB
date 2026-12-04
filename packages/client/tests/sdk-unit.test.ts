@@ -202,4 +202,54 @@ describe('@gitdb/client SDK unit behavior', () => {
       Slow.findById('507f1f77bcf86cd799439011', { signal: ac.signal })
     ).rejects.toMatchObject({ name: 'AbortError' });
   });
+
+  it('scopes useDb() and db() handles cleanly to /api/v1/databases/:db/... endpoints', async () => {
+    const requestedUrls: string[] = [];
+    const mockFetch: typeof fetch = (input, init) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(`${init?.method ?? 'GET'} ${url}`);
+
+      if (url.endsWith('/databases')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ databases: [{ name: 'default' }, { name: 'app_a' }] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        );
+      }
+
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            document: { _id: '507f1f77bcf86cd799439011', name: 'Ada' },
+            revision: 'rev1',
+            path: 'databases/app_a/collections/users/aa/507f1f77bcf86cd799439011.json',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+    };
+
+    const client = new GitDB({
+      endpoint: 'http://127.0.0.1:3000',
+      apiKey: 'gdb_live_key',
+      fetchFn: mockFetch,
+    });
+
+    const dbs = await client.listDatabases();
+    expect(dbs.map((d) => d.name)).toContain('app_a');
+
+    const UserA = client.useDb('app_a').model('users', new Schema({ name: String }));
+    await UserA.create({ name: 'Ada' });
+
+    const UserDefault = client.model('users', new Schema({ name: String }));
+    await UserDefault.create({ name: 'Bob' });
+
+    expect(requestedUrls).toEqual([
+      'GET http://127.0.0.1:3000/api/v1/databases',
+      'POST http://127.0.0.1:3000/api/v1/databases/app_a/collections/users/documents',
+      'POST http://127.0.0.1:3000/api/v1/collections/users/documents',
+    ]);
+  });
 });
