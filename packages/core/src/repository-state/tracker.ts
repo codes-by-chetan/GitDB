@@ -1,5 +1,8 @@
 import type { DocumentCachePort } from '../engine.js';
 import type {
+  BatchCommitOptions,
+  BatchCommitResult,
+  CommitBatchOperation,
   CommitResult,
   DeleteResult,
   ListPathsResult,
@@ -100,6 +103,18 @@ export class RepositoryStateTracker {
     }
   }
 
+  public recordLocalBatchCommit(result: BatchCommitResult): void {
+    this.observedCommitSha = result.commitSha;
+    this.observedRootTreeSha = result.treeSha;
+    this.treeIndex.setSha(normalizeDirKey(''), result.treeSha);
+    for (const [path, revision] of Object.entries(result.revisions)) {
+      this.blobIndex.setSha(path, revision);
+    }
+    for (const deletedPath of result.deletedPaths) {
+      this.blobIndex.delete(deletedPath);
+    }
+  }
+
   public reset(): void {
     this.observedCommitSha = undefined;
     this.observedRootTreeSha = undefined;
@@ -194,6 +209,18 @@ export class RepositoryStateTracker {
         });
         return res;
       },
+      ...(inner.applyBatch
+        ? {
+            applyBatch: async (
+              operations: readonly CommitBatchOperation[],
+              options?: BatchCommitOptions
+            ): Promise<BatchCommitResult> => {
+              const res = await inner.applyBatch!(operations, options);
+              this.recordLocalBatchCommit(res);
+              return res;
+            },
+          }
+        : {}),
       listPaths: (
         prefix: string,
         cursor?: string,

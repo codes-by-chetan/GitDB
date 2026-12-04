@@ -1,4 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -173,6 +174,14 @@ const isMainModule =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
+  const proc = process as NodeJS.Process & { loadEnvFile?: (path?: string) => void };
+  if (typeof proc.loadEnvFile === 'function' && existsSync('.env')) {
+    try {
+      proc.loadEnvFile('.env');
+    } catch {
+      // Ignore missing or unreadable .env
+    }
+  }
   void launchServerSupervisor()
     .then((code) => {
       process.exit(code);

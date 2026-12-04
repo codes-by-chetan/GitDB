@@ -1,36 +1,65 @@
-import { Schema, validateCollectionName } from '@gitdb/schema';
+import {
+  DEFAULT_DATABASE_NAME,
+  Schema,
+  validateCollectionName,
+  validateDatabaseName,
+} from '@gitdb/schema';
 
 /**
- * In-memory registry of server-enforced collection schemas loaded from `.gitdb/schemas/*.json`.
+ * In-memory registry of server-enforced collection schemas organized by `(database, collection)`.
  */
 export class SchemaRegistry {
-  private readonly schemas = new Map<string, Schema>();
+  private readonly schemasByDb = new Map<string, Map<string, Schema>>();
 
-  public set(collection: string, schema: Schema): void {
+  private getOrCreateDbMap(database: string): Map<string, Schema> {
+    const validDb = validateDatabaseName(database);
+    let colMap = this.schemasByDb.get(validDb);
+    if (!colMap) {
+      colMap = new Map<string, Schema>();
+      this.schemasByDb.set(validDb, colMap);
+    }
+    return colMap;
+  }
+
+  public set(collection: string, schema: Schema, database = DEFAULT_DATABASE_NAME): void {
+    const validDb = validateDatabaseName(database);
     const validName = validateCollectionName(collection);
-    this.schemas.set(validName, schema);
+    this.getOrCreateDbMap(validDb).set(validName, schema);
   }
 
-  public get(collection: string): Schema | undefined {
+  public get(collection: string, database = DEFAULT_DATABASE_NAME): Schema | undefined {
+    const validDb = validateDatabaseName(database);
     const validName = validateCollectionName(collection);
-    return this.schemas.get(validName);
+    return this.schemasByDb.get(validDb)?.get(validName);
   }
 
-  public has(collection: string): boolean {
+  public has(collection: string, database = DEFAULT_DATABASE_NAME): boolean {
+    const validDb = validateDatabaseName(database);
     const validName = validateCollectionName(collection);
-    return this.schemas.has(validName);
+    return Boolean(this.schemasByDb.get(validDb)?.has(validName));
   }
 
-  public delete(collection: string): boolean {
+  public delete(collection: string, database = DEFAULT_DATABASE_NAME): boolean {
+    const validDb = validateDatabaseName(database);
     const validName = validateCollectionName(collection);
-    return this.schemas.delete(validName);
+    return Boolean(this.schemasByDb.get(validDb)?.delete(validName));
   }
 
-  public listCollections(): string[] {
-    return Array.from(this.schemas.keys()).sort();
+  public listCollections(database = DEFAULT_DATABASE_NAME): string[] {
+    const validDb = validateDatabaseName(database);
+    return Array.from(this.schemasByDb.get(validDb)?.keys() ?? []).sort();
   }
 
-  public clear(): void {
-    this.schemas.clear();
+  public listDatabases(): string[] {
+    return Array.from(this.schemasByDb.keys()).sort();
+  }
+
+  public clear(database?: string): void {
+    if (database !== undefined) {
+      const validDb = validateDatabaseName(database);
+      this.schemasByDb.delete(validDb);
+      return;
+    }
+    this.schemasByDb.clear();
   }
 }

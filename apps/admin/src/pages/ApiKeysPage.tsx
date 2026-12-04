@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AdminApiError, adminFetch, type ApiKeySummaryDto } from '../api/client.js';
+import { IconCheck, IconCopy, IconKey, IconPlus, IconRefresh } from '../components/Icons.js';
+import { LoadingSpinner, SkeletonRows } from '../components/Loading.js';
+import { useAsyncResource } from '../state/useAsyncResource.js';
 
 const AVAILABLE_SCOPES = [
   'collections:read',
@@ -9,7 +12,19 @@ const AVAILABLE_SCOPES = [
 ] as const;
 
 export function ApiKeysPage() {
-  const [keys, setKeys] = useState<ApiKeySummaryDto[]>([]);
+  const {
+    data,
+    loading,
+    refreshing,
+    error: loadError,
+    reload,
+  } = useAsyncResource<{ keys: ApiKeySummaryDto[] }>(
+    (signal) => adminFetch<{ keys: ApiKeySummaryDto[] }>('/admin/api-keys', { signal }),
+    'api-keys',
+    { fallbackError: 'Failed to load API keys.', clearOnScopeChange: false }
+  );
+  const keys = data?.keys ?? [];
+
   const [name, setName] = useState('');
   const [collectionsText, setCollectionsText] = useState('');
   const [scopes, setScopes] = useState<string[]>([
@@ -18,16 +33,10 @@ export function ApiKeysPage() {
     'documents:write',
   ]);
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadKeys = useCallback(async () => {
-    const res = await adminFetch<{ keys: ApiKeySummaryDto[] }>('/admin/api-keys');
-    setKeys(res.keys);
-  }, []);
-
-  useEffect(() => {
-    void loadKeys();
-  }, [loadKeys]);
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [actionKeyId, setActionKeyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const toggleScope = (scope: string): void => {
     setScopes((prev) =>
@@ -35,9 +44,17 @@ export function ApiKeysPage() {
     );
   };
 
+  const handleCopySecret = (secret: string): void => {
+    void navigator.clipboard?.writeText(secret);
+    setCopiedKey(true);
+    setTimeout(() => setCopiedKey(false), 1800);
+  };
+
   const handleCreate = async (): Promise<void> => {
-    setError(null);
+    setActionError(null);
     setRevealedSecret(null);
+    setCopiedKey(false);
+    setCreating(true);
     try {
       const cols = collectionsText
         .split(',')
@@ -57,65 +74,120 @@ export function ApiKeysPage() {
       setRevealedSecret(res.plaintextKey);
       setName('');
       setCollectionsText('');
-      await loadKeys();
+      await reload({ clearStale: false });
     } catch (err) {
-      setError(err instanceof AdminApiError ? err.message : 'Failed to create API key.');
+      setActionError(err instanceof AdminApiError ? err.message : 'Failed to create API key.');
+    } finally {
+      setCreating(false);
     }
   };
 
   const handleRotate = async (id: string): Promise<void> => {
-    setError(null);
+    setActionError(null);
     setRevealedSecret(null);
+    setCopiedKey(false);
+    setActionKeyId(id);
     try {
       const res = await adminFetch<{ plaintextKey: string }>(`/admin/api-keys/${id}/rotate`, {
         method: 'POST',
       });
       setRevealedSecret(res.plaintextKey);
-      await loadKeys();
+      await reload({ clearStale: false });
     } catch (err) {
-      setError(err instanceof AdminApiError ? err.message : 'Rotate failed.');
+      setActionError(err instanceof AdminApiError ? err.message : 'Rotate failed.');
+    } finally {
+      setActionKeyId(null);
     }
   };
 
   const handleRevoke = async (id: string): Promise<void> => {
-    setError(null);
+    setActionError(null);
+    setActionKeyId(id);
     try {
       await adminFetch(`/admin/api-keys/${id}/revoke`, { method: 'POST' });
-      await loadKeys();
+      await reload({ clearStale: false });
     } catch (err) {
-      setError(err instanceof AdminApiError ? err.message : 'Revoke failed.');
+      setActionError(err instanceof AdminApiError ? err.message : 'Revoke failed.');
+    } finally {
+      setActionKeyId(null);
     }
   };
 
+  const displayError = actionError ?? loadError;
+
   return (
     <div>
-      <h2>API Access Keys</h2>
-      {error && <div className="banner banner-err">{error}</div>}
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">Scoped API Access Keys</h2>
+          <p className="page-desc">
+            Issue hashed application tokens stored in <span className="mono">.gitdb/auth.json</span>{' '}
+            with least-privilege collection and operation scopes.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          disabled={loading || refreshing}
+          onClick={() => void reload({ clearStale: false })}
+        >
+          {loading || refreshing ? (
+            <>
+              <LoadingSpinner size="sm" />
+              <span>Refreshing…</span>
+            </>
+          ) : (
+            <>
+              <IconRefresh size={14} />
+              <span>Refresh Keys</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {displayError && <div className="banner banner-err">{displayError}</div>}
 
       {revealedSecret && (
         <div className="banner banner-warn">
-          <strong>Copy this secret key now — it is shown once and never stored retrievably:</strong>
-          <div className="row" style={{ marginTop: 8 }}>
-            <code className="mono">{revealedSecret}</code>
+          <div style={{ marginBottom: 8 }}>
+            <strong>Copy this secret key now</strong> — GitDB hashes keys at rest and will not
+            display this plaintext secret again:
+          </div>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <code
+              className="mono"
+              style={{
+                background: 'rgba(0,0,0,0.35)',
+                padding: '6px 10px',
+                borderRadius: 6,
+                userSelect: 'all',
+              }}
+            >
+              {revealedSecret}
+            </code>
             <button
               type="button"
-              className="btn"
-              onClick={() => void navigator.clipboard?.writeText(revealedSecret)}
+              className="btn btn-sm btn-primary"
+              onClick={() => handleCopySecret(revealedSecret)}
             >
-              Copy
+              {copiedKey ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              <span>{copiedKey ? 'Copied!' : 'Copy Key'}</span>
             </button>
           </div>
         </div>
       )}
 
       <div className="card">
-        <h3>Issue New Scoped API Key</h3>
+        <div className="card-header">
+          <h3 style={{ margin: 0 }}>Issue New API Key</h3>
+          <IconKey size={15} style={{ color: 'var(--text-muted)' }} />
+        </div>
         <div className="grid-2">
           <div>
             <label htmlFor="keyName">Key Name</label>
             <input
               id="keyName"
-              placeholder="backend-service"
+              placeholder="e.g. express-backend"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -124,81 +196,120 @@ export function ApiKeysPage() {
             <label htmlFor="keyCols">Restrict Collections (comma-separated, optional)</label>
             <input
               id="keyCols"
-              placeholder="users, orders (leave blank for all)"
+              placeholder="users, orders (leave blank for all collections)"
               value={collectionsText}
               onChange={(e) => setCollectionsText(e.target.value)}
             />
           </div>
         </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          {AVAILABLE_SCOPES.map((scope) => (
-            <button
-              key={scope}
-              type="button"
-              className={`btn ${scopes.includes(scope) ? 'btn-primary' : ''}`}
-              onClick={() => toggleScope(scope)}
-            >
-              {scope}
-            </button>
-          ))}
+
+        <label>Allowed Scopes</label>
+        <div className="row" style={{ gap: 8 }}>
+          {AVAILABLE_SCOPES.map((scope) => {
+            const active = scopes.includes(scope);
+            return (
+              <button
+                key={scope}
+                type="button"
+                className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+                onClick={() => toggleScope(scope)}
+              >
+                {active && <IconCheck size={12} />}
+                <span className="mono">{scope}</span>
+              </button>
+            );
+          })}
         </div>
-        <div style={{ marginTop: 14 }}>
+
+        <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!name.trim() || scopes.length === 0}
+            disabled={!name.trim() || scopes.length === 0 || creating}
             onClick={() => void handleCreate()}
           >
-            Create API Key
+            {creating ? (
+              <>
+                <LoadingSpinner size="sm" />
+                <span>Creating Key…</span>
+              </>
+            ) : (
+              <>
+                <IconPlus size={14} />
+                <span>Create API Key</span>
+              </>
+            )}
           </button>
         </div>
       </div>
 
       <div className="card">
-        <h3>Issued Keys</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Prefix</th>
-              <th>Scopes</th>
-              <th>Collections</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {keys.map((k) => (
-              <tr key={k.id}>
-                <td>{k.name}</td>
-                <td className="mono">{k.prefix}</td>
-                <td className="mono">{k.scopes.join(', ')}</td>
-                <td className="mono">{k.collections?.join(', ') ?? '*'}</td>
-                <td>
-                  <span className={`badge ${k.revokedAt ? 'badge-err' : 'badge-ok'}`}>
-                    {k.revokedAt ? 'Revoked' : 'Active'}
-                  </span>
-                </td>
-                <td className="row">
-                  {!k.revokedAt && (
-                    <>
-                      <button type="button" className="btn" onClick={() => void handleRotate(k.id)}>
-                        Rotate
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => void handleRevoke(k.id)}
-                      >
-                        Revoke
-                      </button>
-                    </>
-                  )}
-                </td>
+        <div className="card-header">
+          <h3 style={{ margin: 0 }}>Issued Keys ({loading ? '…' : keys.length})</h3>
+        </div>
+        {loading ? (
+          <SkeletonRows rows={4} cols={3} label="Loading API keys..." />
+        ) : keys.length === 0 ? (
+          <div className="empty-state">No application API keys issued yet.</div>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Prefix</th>
+                <th>Scopes</th>
+                <th>Collections</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {keys.map((k) => (
+                <tr key={k.id}>
+                  <td style={{ fontWeight: 600 }}>{k.name}</td>
+                  <td className="mono">{k.prefix}</td>
+                  <td>
+                    <div className="row" style={{ gap: 4 }}>
+                      {k.scopes.map((s) => (
+                        <span key={s} className="badge badge-neutral">
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="mono">{k.collections?.join(', ') ?? '*'}</td>
+                  <td>
+                    <span className={`badge ${k.revokedAt ? 'badge-err' : 'badge-ok'}`}>
+                      {k.revokedAt ? 'Revoked' : 'Active'}
+                    </span>
+                  </td>
+                  <td>
+                    {!k.revokedAt && (
+                      <div className="row" style={{ gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={actionKeyId === k.id}
+                          onClick={() => void handleRotate(k.id)}
+                        >
+                          {actionKeyId === k.id ? <LoadingSpinner size="sm" /> : 'Rotate'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          disabled={actionKeyId === k.id}
+                          onClick={() => void handleRevoke(k.id)}
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );

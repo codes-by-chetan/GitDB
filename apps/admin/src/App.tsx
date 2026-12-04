@@ -1,5 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  GitDbLogo,
+  IconCpu,
+  IconDatabase,
+  IconExternalLink,
+  IconGitBranch,
+  IconHardDrive,
+  IconKey,
+  IconLogOut,
+  IconOverview,
+  IconRefresh,
+  IconSliders,
+  IconTerminal,
+  IconWand,
+} from './components/Icons.js';
 import { ApiKeysPage } from './pages/ApiKeysPage.js';
+import { LoadingSpinner } from './components/Loading.js';
 import { CacheMemoryPage } from './pages/CacheMemoryPage.js';
 import { CollectionsPage } from './pages/CollectionsPage.js';
 import { GitHubConnectionPage } from './pages/GitHubConnectionPage.js';
@@ -12,34 +28,59 @@ import { StoragePage } from './pages/StoragePage.js';
 import { SyncPage } from './pages/SyncPage.js';
 import { SessionProvider, useSession } from './state/session.js';
 
-type RoutePath =
-  | '/setup'
+export type RoutePath =
   | '/overview'
+  | '/collections'
   | '/connection'
   | '/storage'
-  | '/collections'
+  | '/sync'
   | '/keys'
   | '/cache'
-  | '/sync'
   | '/logs'
-  | '/settings';
+  | '/settings'
+  | '/setup';
 
-const NAV_ITEMS: Array<{ path: RoutePath; label: string }> = [
-  { path: '/setup', label: 'Setup Wizard' },
-  { path: '/overview', label: 'Overview' },
-  { path: '/connection', label: 'GitHub Connection' },
-  { path: '/storage', label: 'Storage Engine' },
-  { path: '/collections', label: 'Collections & Schemas' },
-  { path: '/keys', label: 'API Access Keys' },
-  { path: '/cache', label: 'Cache & Memory' },
-  { path: '/sync', label: 'Sync Manager' },
-  { path: '/logs', label: 'Logs & Monitoring' },
-  { path: '/settings', label: 'Server Settings' },
+interface NavGroup {
+  label: string;
+  items: Array<{ path: RoutePath; label: string; icon: ReactNode }>;
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Database',
+    items: [
+      { path: '/overview', label: 'Overview', icon: <IconOverview /> },
+      { path: '/collections', label: 'Collections & Docs', icon: <IconDatabase /> },
+    ],
+  },
+  {
+    label: 'Persistence & Sync',
+    items: [
+      { path: '/connection', label: 'GitHub Connection', icon: <IconGitBranch /> },
+      { path: '/storage', label: 'Storage Engine', icon: <IconHardDrive /> },
+      { path: '/sync', label: 'Sync Manager', icon: <IconRefresh /> },
+    ],
+  },
+  {
+    label: 'Runtime & Access',
+    items: [
+      { path: '/keys', label: 'API Access Keys', icon: <IconKey /> },
+      { path: '/cache', label: 'Cache & Memory', icon: <IconCpu /> },
+      { path: '/logs', label: 'Logs & Monitoring', icon: <IconTerminal /> },
+      { path: '/settings', label: 'Server Settings', icon: <IconSliders /> },
+    ],
+  },
+  {
+    label: 'Provisioning',
+    items: [{ path: '/setup', label: 'Setup Wizard', icon: <IconWand /> }],
+  },
 ];
+
+const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 function resolveInitialRoute(): RoutePath {
   const p = window.location.pathname;
-  const matched = NAV_ITEMS.find((item) => item.path === p);
+  const matched = ALL_NAV_ITEMS.find((item) => item.path === p);
   return matched ? matched.path : '/overview';
 }
 
@@ -48,7 +89,9 @@ function DashboardShell() {
   const [route, setRoute] = useState<RoutePath>(resolveInitialRoute);
 
   const navigate = (next: RoutePath): void => {
-    window.history.pushState({}, '', next);
+    if (window.location.pathname !== next) {
+      window.history.pushState({}, '', next);
+    }
     setRoute(next);
   };
 
@@ -68,8 +111,15 @@ function DashboardShell() {
 
   if (loading) {
     return (
-      <div className="login-shell">
-        <div className="card">Loading GitDB Control Plane...</div>
+      <div className="login-backdrop">
+        <div className="login-card" style={{ textAlign: 'center' }}>
+          <div style={{ display: 'inline-flex', marginBottom: 12 }}>
+            <GitDbLogo size={36} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <LoadingSpinner size="md" label="Connecting to GitDB Control Plane..." />
+          </div>
+        </div>
       </div>
     );
   }
@@ -78,32 +128,72 @@ function DashboardShell() {
     return <LoginPage />;
   }
 
+  const activeNav = ALL_NAV_ITEMS.find((item) => item.path === route);
+  const isReady = setupState?.lifecycleState === 'ready';
+  const statusClass =
+    setupState?.lifecycleState === 'ready'
+      ? 'ok'
+      : setupState?.lifecycleState === 'degraded'
+        ? 'err'
+        : 'warn';
+
   return (
     <div className="layout">
       <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-title">GitDB</span>
-          <span
-            className={`badge ${setupState?.lifecycleState === 'ready' ? 'badge-ok' : 'badge-warn'}`}
-          >
-            {setupState?.lifecycleState === 'ready' ? 'Ready' : 'Setup'}
+        <div className="brand-bar">
+          <div className="brand-id">
+            <GitDbLogo size={30} />
+            <div>
+              <div className="brand-title">GitDB</div>
+              <div className="brand-sub">Studio Control Plane</div>
+            </div>
+          </div>
+          <span className={`badge ${isReady ? 'badge-ok' : 'badge-warn'}`}>
+            {isReady ? 'Live' : 'Setup'}
           </span>
         </div>
 
-        {NAV_ITEMS.map((item) => (
-          <button
-            key={item.path}
-            type="button"
-            className={`nav-btn ${route === item.path ? 'active' : ''}`}
-            onClick={() => navigate(item.path)}
-          >
-            {item.label}
-          </button>
+        <div className="workspace-pill">
+          <div className="workspace-pill-top">
+            <span
+              className="workspace-repo"
+              title={setupState?.repository ?? 'Unlinked repository'}
+            >
+              {setupState?.repository ?? 'No repository linked'}
+            </span>
+            <span className={`status-dot ${statusClass}`} />
+          </div>
+          <div className="workspace-meta">
+            <IconGitBranch size={12} />
+            <span>{setupState?.branch ?? '—'}</span>
+            <span>·</span>
+            <span>{setupState?.lifecycleState ?? 'booting'}</span>
+          </div>
+        </div>
+
+        {NAV_GROUPS.map((group) => (
+          <div className="nav-group" key={group.label}>
+            <div className="nav-group-label">{group.label}</div>
+            {group.items.map((item) => (
+              <button
+                key={item.path}
+                type="button"
+                className={`nav-btn ${route === item.path ? 'active' : ''}`}
+                onClick={() => navigate(item.path)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
         ))}
 
-        <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-            Signed in as <span className="mono">{user ?? 'admin'}</span>
+        <div className="sidebar-footer">
+          <div className="row" style={{ justifyContent: 'space-between', padding: '0 4px' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Operator</span>
+            <span className="mono" style={{ color: 'var(--text)' }}>
+              {user ?? 'admin'}
+            </span>
           </div>
           <button
             type="button"
@@ -111,23 +201,61 @@ function DashboardShell() {
             style={{ width: '100%' }}
             onClick={() => void logout()}
           >
-            Sign Out
+            <IconLogOut size={14} />
+            <span>Sign Out</span>
           </button>
         </div>
       </aside>
 
-      <main className="main-content">
-        {route === '/setup' && <SetupPage onComplete={() => navigate('/overview')} />}
-        {route === '/overview' && <OverviewPage />}
-        {route === '/connection' && <GitHubConnectionPage />}
-        {route === '/storage' && <StoragePage />}
-        {route === '/collections' && <CollectionsPage />}
-        {route === '/keys' && <ApiKeysPage />}
-        {route === '/cache' && <CacheMemoryPage />}
-        {route === '/sync' && <SyncPage />}
-        {route === '/logs' && <LogsPage />}
-        {route === '/settings' && <SettingsPage />}
-      </main>
+      <div className="main-column">
+        <header className="topbar">
+          <div className="topbar-crumbs">
+            <span>Workspace</span>
+            <span>/</span>
+            <strong>{activeNav?.label ?? 'Overview'}</strong>
+            {setupState?.repository && (
+              <span className="badge badge-neutral" style={{ marginLeft: 8 }}>
+                {setupState.repository}@{setupState.branch ?? 'main'}
+              </span>
+            )}
+          </div>
+
+          <div className="topbar-actions">
+            <a
+              href="/api/v1/openapi.json"
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-sm btn-ghost"
+            >
+              <span>OpenAPI Spec</span>
+              <IconExternalLink size={13} />
+            </a>
+            {route !== '/collections' && isReady && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => navigate('/collections')}
+              >
+                <IconDatabase size={13} />
+                <span>Open Data Studio</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="main-content" key={route}>
+          {route === '/setup' && <SetupPage onComplete={() => navigate('/overview')} />}
+          {route === '/overview' && <OverviewPage onNavigate={navigate} />}
+          {route === '/connection' && <GitHubConnectionPage />}
+          {route === '/storage' && <StoragePage />}
+          {route === '/collections' && <CollectionsPage />}
+          {route === '/keys' && <ApiKeysPage />}
+          {route === '/cache' && <CacheMemoryPage />}
+          {route === '/sync' && <SyncPage />}
+          {route === '/logs' && <LogsPage />}
+          {route === '/settings' && <SettingsPage />}
+        </main>
+      </div>
     </div>
   );
 }

@@ -5,6 +5,8 @@ import {
   setCsrfToken,
   type RepositorySummaryDto,
 } from '../api/client.js';
+import { IconCheck, IconGitBranch, IconWand } from '../components/Icons.js';
+import { LoadingSpinner } from '../components/Loading.js';
 import { useSession } from '../state/session.js';
 
 export function SetupPage({ onComplete }: { onComplete: () => void }) {
@@ -23,17 +25,23 @@ export function SetupPage({ onComplete }: { onComplete: () => void }) {
   const [adminPassword, setAdminPassword] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadingRepos, setLoadingRepos] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadRepos = useCallback(async (): Promise<void> => {
-    const res = await adminFetch<{ repositories: RepositorySummaryDto[] }>(
-      '/admin/github/repositories'
-    );
-    setRepos(res.repositories);
-    const firstPrivate = res.repositories.find((r) => r.private && r.permissions.push);
-    if (firstPrivate) {
-      setSelectedFullName((prev) => prev || firstPrivate.fullName);
-      setBranch((prev) => prev || firstPrivate.defaultBranch);
+    setLoadingRepos(true);
+    try {
+      const res = await adminFetch<{ repositories: RepositorySummaryDto[] }>(
+        '/admin/github/repositories'
+      );
+      setRepos(res.repositories);
+      const firstPrivate = res.repositories.find((r) => r.private && r.permissions.push);
+      if (firstPrivate) {
+        setSelectedFullName((prev) => prev || firstPrivate.fullName);
+        setBranch((prev) => prev || firstPrivate.defaultBranch);
+      }
+    } finally {
+      setLoadingRepos(false);
     }
   }, []);
 
@@ -52,7 +60,7 @@ export function SetupPage({ onComplete }: { onComplete: () => void }) {
         setCustomOwner((prev) => prev || res.login);
         await loadRepos();
       } catch {
-        // Leave manual verification button active if cached PAT fails validation.
+        // Keep manual verification button active if cached PAT fails validation.
       }
     })();
   }, [setupState?.hasPat, verifiedLogin, loadRepos]);
@@ -169,203 +177,282 @@ export function SetupPage({ onComplete }: { onComplete: () => void }) {
     }
   };
 
+  const repoReady = createNewPrivate
+    ? Boolean((customOwner.trim() || verifiedLogin) && customRepo.trim())
+    : Boolean(selectedFullName || (customOwner.trim() && customRepo.trim()));
+
   return (
-    <div>
-      <h2>First-Run Setup Wizard</h2>
-      <p style={{ color: 'var(--text-muted)' }}>
-        Connect a <strong>private</strong> GitHub repository so GitDB can persist schemas, settings,
-        and encrypted auth state across ephemeral container restarts.
-      </p>
+    <div style={{ maxWidth: 900 }}>
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">First-Run Provisioning Wizard</h2>
+          <p className="page-desc">
+            Bind GitDB to a <strong>private</strong> GitHub repository so schemas, settings, API
+            keys, and encrypted secrets survive stateless container restarts.
+          </p>
+        </div>
+      </div>
 
       {error && <div className="banner banner-err">{error}</div>}
       {statusMessage && <div className="banner banner-ok">{statusMessage}</div>}
 
+      {/* Step 01 */}
       <div className="card">
-        <h3>Step 1: GitHub Personal Access Token</h3>
-        {setupState?.hasEnvPat ? (
-          <div className="banner banner-ok">
-            Using <span className="mono">GITDB_GITHUB_PAT</span> from server environment (
-            <span className="mono">{setupState.maskedPat}</span>).
+        <div className="wizard-step">
+          <div className={`wizard-num ${patVerified ? 'done' : ''}`}>
+            {patVerified ? <IconCheck size={16} /> : '01'}
           </div>
-        ) : (
           <div>
-            <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-              Provide a fine-grained PAT with Read &amp; Write <strong>Contents</strong> (and
-              optional Administration if creating a new private repo), or a Classic PAT with{' '}
-              <span className="mono">repo</span> scope.
-            </p>
-            <label htmlFor="patInput">GitHub Personal Access Token</label>
+            <div className="card-header" style={{ marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>GitHub Personal Access Token</h3>
+              {verifiedLogin && (
+                <span className="badge badge-ok">Authenticated as {verifiedLogin}</span>
+              )}
+            </div>
+
+            {setupState?.hasEnvPat ? (
+              <div className="banner banner-ok">
+                Using <span className="mono">GITDB_GITHUB_PAT</span> from server environment (
+                <span className="mono">{setupState.maskedPat}</span>).
+              </div>
+            ) : (
+              <div>
+                <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
+                  Fine-grained PAT requires Read &amp; Write <strong>Contents</strong> (plus{' '}
+                  <strong>Administration</strong> if creating a new repo), or use a Classic PAT with{' '}
+                  <span className="mono">repo</span> scope.
+                </p>
+                <label htmlFor="patInput">GitHub Personal Access Token</label>
+                <input
+                  id="patInput"
+                  type="password"
+                  value={patInput}
+                  onChange={(e) => setPatInput(e.target.value)}
+                  placeholder={
+                    setupState?.hasPat && setupState.maskedPat
+                      ? `Stored (${setupState.maskedPat}) — paste new token to replace`
+                      : 'github_pat_... or ghp_...'
+                  }
+                />
+              </div>
+            )}
+
+            <div className="row" style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || (!setupState?.hasPat && !patInput.trim())}
+                onClick={() => void handleVerifyPat()}
+              >
+                {busy ? (
+                  <>
+                    <LoadingSpinner size="sm" />
+                    <span>Verifying…</span>
+                  </>
+                ) : (
+                  <>
+                    <IconGitBranch size={14} />
+                    <span>{patVerified ? 'Re-verify & Refresh Repositories' : 'Verify Token'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Step 02 */}
+      <div className="card">
+        <div className="wizard-step">
+          <div className={`wizard-num ${repoReady ? 'done' : ''}`}>
+            {repoReady ? <IconCheck size={16} /> : '02'}
+          </div>
+          <div>
+            <h3 style={{ marginTop: 0, marginBottom: 12 }}>Select Private Storage Repository</h3>
+            <div className="grid-2" style={{ marginBottom: 14 }}>
+              <button
+                type="button"
+                className={`option-card ${!createNewPrivate ? 'active' : ''}`}
+                onClick={() => setCreateNewPrivate(false)}
+              >
+                <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 4 }}>
+                  Use Existing Private Repository
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Connect to a pre-created private repo or re-hydrate an existing{' '}
+                  <span className="mono">.gitdb/</span> store.
+                </div>
+              </button>
+              <button
+                type="button"
+                className={`option-card ${createNewPrivate ? 'active' : ''}`}
+                onClick={switchToCreateNewMode}
+              >
+                <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 4 }}>
+                  Create New Private Repository
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Automatically provision a new private repository and initialize{' '}
+                  <span className="mono">.gitdb/</span>.
+                </div>
+              </button>
+            </div>
+
+            {!createNewPrivate ? (
+              <div>
+                <label htmlFor="repoSelect">
+                  Accessible Repositories (Public repositories are blocked for security)
+                </label>
+                {loadingRepos ? (
+                  <div style={{ padding: '10px 0' }}>
+                    <LoadingSpinner size="sm" label="Loading accessible repositories..." />
+                  </div>
+                ) : (
+                  <select
+                    id="repoSelect"
+                    value={selectedFullName}
+                    onChange={(e) => {
+                      const full = e.target.value;
+                      setSelectedFullName(full);
+                      setCustomOwner('');
+                      setCustomRepo('');
+                      const found = repos.find((r) => r.fullName === full);
+                      if (found) setBranch(found.defaultBranch);
+                    }}
+                  >
+                    <option value="">-- Select a private repository --</option>
+                    {repos.map((r) => (
+                      <option
+                        key={r.fullName}
+                        value={r.fullName}
+                        disabled={!r.private || !r.permissions.push}
+                      >
+                        {r.fullName} — {r.private ? 'Private' : 'Public (Disabled)'}{' '}
+                        {!r.permissions.push ? '(Read-Only)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>
+                  Or specify owner/repository manually:
+                </p>
+                <div className="grid-2">
+                  <input
+                    type="text"
+                    placeholder="GitHub username or org"
+                    value={customOwner}
+                    onChange={(e) => {
+                      setSelectedFullName('');
+                      setCustomOwner(e.target.value);
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="e.g. gitdb-data"
+                    value={customRepo}
+                    onChange={(e) => {
+                      setSelectedFullName('');
+                      setCustomRepo(e.target.value);
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid-2">
+                <div>
+                  <label htmlFor="newOwner">GitHub Owner / Username</label>
+                  <input
+                    id="newOwner"
+                    type="text"
+                    placeholder="GitHub username or organization"
+                    value={customOwner}
+                    onChange={(e) => setCustomOwner(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="newRepo">New Private Repository Name</label>
+                  <input
+                    id="newRepo"
+                    type="text"
+                    placeholder="e.g. gitdb-data"
+                    value={customRepo}
+                    onChange={(e) => setCustomRepo(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            <label htmlFor="branchInput">Target Branch (optional)</label>
             <input
-              id="patInput"
-              type="password"
-              value={patInput}
-              onChange={(e) => setPatInput(e.target.value)}
-              placeholder={
-                setupState?.hasPat && setupState.maskedPat
-                  ? `Stored (${setupState.maskedPat}) — paste new token to replace`
-                  : 'github_pat_... or ghp_...'
-              }
+              id="branchInput"
+              type="text"
+              placeholder="Leave blank for repository default branch"
+              value={branch}
+              onChange={(e) => setBranch(e.target.value)}
             />
           </div>
-        )}
-        <div style={{ marginTop: 12 }}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy || (!setupState?.hasPat && !patInput.trim())}
-            onClick={() => void handleVerifyPat()}
-          >
-            {busy ? 'Checking...' : patVerified ? 'Re-verify & Refresh Repositories' : 'Verify PAT'}
-          </button>
-          {verifiedLogin && (
-            <span style={{ marginLeft: 12 }} className="badge badge-ok">
-              Authenticated as {verifiedLogin}
-            </span>
-          )}
         </div>
       </div>
 
-      <div className="card">
-        <h3>Step 2: Select Private Storage Repository</h3>
-        <div className="row" style={{ marginBottom: 12 }}>
-          <button
-            type="button"
-            className={`btn ${!createNewPrivate ? 'btn-primary' : ''}`}
-            onClick={() => setCreateNewPrivate(false)}
-          >
-            Use Existing Private Repository
-          </button>
-          <button
-            type="button"
-            className={`btn ${createNewPrivate ? 'btn-primary' : ''}`}
-            onClick={switchToCreateNewMode}
-          >
-            Create New Private Repository
-          </button>
-        </div>
-
-        {!createNewPrivate ? (
-          <div>
-            <label htmlFor="repoSelect">
-              Accessible Repositories (Public repositories blocked)
-            </label>
-            <select
-              id="repoSelect"
-              value={selectedFullName}
-              onChange={(e) => {
-                const full = e.target.value;
-                setSelectedFullName(full);
-                setCustomOwner('');
-                setCustomRepo('');
-                const found = repos.find((r) => r.fullName === full);
-                if (found) setBranch(found.defaultBranch);
-              }}
-            >
-              <option value="">-- Select a private repository --</option>
-              {repos.map((r) => (
-                <option
-                  key={r.fullName}
-                  value={r.fullName}
-                  disabled={!r.private || !r.permissions.push}
-                >
-                  {r.fullName} — {r.private ? 'Private' : 'Public (Disabled)'}{' '}
-                  {!r.permissions.push ? '(Read-Only)' : ''}
-                </option>
-              ))}
-            </select>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Or enter owner/repo manually if hidden from listing:
-            </p>
-            <div className="grid-2">
-              <input
-                type="text"
-                placeholder="GitHub username or org"
-                value={customOwner}
-                onChange={(e) => {
-                  setSelectedFullName('');
-                  setCustomOwner(e.target.value);
-                }}
-              />
-              <input
-                type="text"
-                placeholder="e.g. gitdb-data"
-                value={customRepo}
-                onChange={(e) => {
-                  setSelectedFullName('');
-                  setCustomRepo(e.target.value);
-                }}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="grid-2">
-            <div>
-              <label htmlFor="newOwner">GitHub Owner / Username</label>
-              <input
-                id="newOwner"
-                type="text"
-                placeholder="GitHub username or organization"
-                value={customOwner}
-                onChange={(e) => setCustomOwner(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="newRepo">New Private Repository Name</label>
-              <input
-                id="newRepo"
-                type="text"
-                placeholder="e.g. gitdb-data"
-                value={customRepo}
-                onChange={(e) => setCustomRepo(e.target.value)}
-              />
-            </div>
-          </div>
-        )}
-
-        <label htmlFor="branchInput">Target Branch (optional)</label>
-        <input
-          id="branchInput"
-          type="text"
-          placeholder="Leave blank for repository default branch"
-          value={branch}
-          onChange={(e) => setBranch(e.target.value)}
-        />
-      </div>
-
+      {/* Step 03 */}
       {setupState?.needsAdminPassword && (
         <div className="card">
-          <h3>Step 3: Create Persistent Admin Account</h3>
-          <div className="grid-2">
-            <div>
-              <label htmlFor="setupAdminUser">Admin Username</label>
-              <input
-                id="setupAdminUser"
-                type="text"
-                value={adminUsername}
-                onChange={(e) => setAdminUsername(e.target.value)}
-              />
+          <div className="wizard-step">
+            <div className={`wizard-num ${adminPassword.length >= 10 ? 'done' : ''}`}>
+              {adminPassword.length >= 10 ? <IconCheck size={16} /> : '03'}
             </div>
             <div>
-              <label htmlFor="setupAdminPass">Admin Password (min 10 chars)</label>
-              <input
-                id="setupAdminPass"
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-              />
+              <h3 style={{ marginTop: 0, marginBottom: 4 }}>Create Persistent Admin Account</h3>
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 0 }}>
+                Hashed with scrypt and stored securely inside{' '}
+                <span className="mono">.gitdb/auth.json</span>.
+              </p>
+              <div className="grid-2">
+                <div>
+                  <label htmlFor="setupAdminUser">Admin Username</label>
+                  <input
+                    id="setupAdminUser"
+                    type="text"
+                    value={adminUsername}
+                    onChange={(e) => setAdminUsername(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="setupAdminPass">Admin Password (min 10 chars)</label>
+                  <input
+                    id="setupAdminPass"
+                    type="password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      <button
-        type="button"
-        className="btn btn-primary"
-        disabled={busy}
-        onClick={() => void handleCompleteSetup()}
-      >
-        {busy ? 'Hydrating Repository...' : 'Connect & Hydrate Repository'}
-      </button>
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ padding: '10px 20px', fontSize: 13.5 }}
+          disabled={busy}
+          onClick={() => void handleCompleteSetup()}
+        >
+          {busy ? (
+            <>
+              <LoadingSpinner size="sm" />
+              <span>Hydrating Repository…</span>
+            </>
+          ) : (
+            <>
+              <IconWand size={15} />
+              <span>Connect &amp; Hydrate Repository</span>
+            </>
+          )}
+        </button>
+      </div>
     </div>
   );
 }

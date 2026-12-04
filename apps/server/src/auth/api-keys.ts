@@ -4,7 +4,7 @@ import {
   ValidationError,
   type RepoApiKeyRecord,
 } from '@gitdb/core';
-import { validateCollectionName } from '@gitdb/schema';
+import { validateCollectionName, validateDatabaseName } from '@gitdb/schema';
 import { generateApiKey, verifyApiKeyHash } from './crypto.js';
 
 export type ApiKeyScope =
@@ -22,6 +22,7 @@ export interface PublicApiKeySummary {
   name: string;
   prefix: string;
   scopes: string[];
+  databases?: string[] | undefined;
   collections?: string[] | undefined;
   createdAt: string;
   revokedAt?: string | undefined;
@@ -31,6 +32,7 @@ export interface PublicApiKeySummary {
 export interface CreateApiKeyInput {
   name: string;
   scopes: ApiKeyScope[];
+  databases?: string[] | undefined;
   collections?: string[] | undefined;
   expiresAt?: string | undefined;
 }
@@ -58,6 +60,7 @@ export class ApiKeyService {
       name: rec.name,
       prefix: rec.prefix,
       scopes: [...rec.scopes],
+      ...(rec.databases ? { databases: [...rec.databases] } : {}),
       ...(rec.collections ? { collections: [...rec.collections] } : {}),
       createdAt: rec.createdAt,
       ...(rec.revokedAt ? { revokedAt: rec.revokedAt } : {}),
@@ -78,6 +81,7 @@ export class ApiKeyService {
         throw new ValidationError(`Unsupported API key scope "${s}".`);
       }
     }
+    const cleanDatabases = input.databases?.map((d) => validateDatabaseName(d));
     const cleanCollections = input.collections?.map((c) => validateCollectionName(c));
 
     const generated = generateApiKey();
@@ -87,6 +91,9 @@ export class ApiKeyService {
       prefix: generated.prefix,
       hash: generated.hash,
       scopes: [...new Set(input.scopes)],
+      ...(cleanDatabases && cleanDatabases.length > 0
+        ? { databases: [...new Set(cleanDatabases)] }
+        : {}),
       ...(cleanCollections && cleanCollections.length > 0
         ? { collections: [...new Set(cleanCollections)] }
         : {}),
@@ -109,6 +116,7 @@ export class ApiKeyService {
     return this.createKey({
       name: existing.name,
       scopes: existing.scopes as ApiKeyScope[],
+      databases: existing.databases,
       collections: existing.collections,
       expiresAt: existing.expiresAt,
     });
@@ -128,7 +136,8 @@ export class ApiKeyService {
   public authenticate(
     rawKey: string | undefined,
     requiredScope: ApiKeyScope,
-    collection?: string
+    collection?: string,
+    database?: string
   ): RepoApiKeyRecord {
     if (!rawKey) {
       throw new UnauthorizedError('API key is required.');
@@ -155,6 +164,15 @@ export class ApiKeyService {
 
     if (!record.scopes.includes(requiredScope)) {
       throw new ForbiddenError(`API key lacks required scope "${requiredScope}".`);
+    }
+
+    if (
+      database &&
+      record.databases &&
+      record.databases.length > 0 &&
+      !record.databases.includes(database)
+    ) {
+      throw new ForbiddenError(`API key is not authorized for database "${database}".`);
     }
 
     if (

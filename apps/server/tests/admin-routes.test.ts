@@ -148,11 +148,16 @@ class AdminMockGitHub {
       }
       const targetDir = shaToDir.get(treeMatch[3]!) ?? '';
       const prefix = targetDir ? `${targetDir}/` : '';
+      const recursive = url.searchParams.get('recursive') === '1';
       const tree: Array<{ path: string; type: 'blob' | 'tree'; sha: string }> = [];
       const seen = new Set<string>();
       for (const [f, rec] of repo.files.entries()) {
         if (!f.startsWith(prefix)) continue;
         const rel = f.slice(prefix.length);
+        if (recursive) {
+          tree.push({ path: rel, type: 'blob', sha: rec.sha });
+          continue;
+        }
         const slash = rel.indexOf('/');
         if (slash < 0) {
           tree.push({ path: rel, type: 'blob', sha: rec.sha });
@@ -538,6 +543,174 @@ describe('Admin Control-Plane Routes (US-009)', () => {
     expect(createRepoSetup.json<{ hydrated: { repository: string } }>().hydrated.repository).toBe(
       'alice/brand-new-gitdb-store'
     );
+
+    await app.close();
+  });
+
+  it('auto-hydrates admin account on restart from GITDB_GITHUB_REPO=owner/repo without GITDB_GITHUB_OWNER', async () => {
+    gh.seedRepo('alice', 'env-restart-store', true);
+    let bootstrapToken = '';
+    const { app: firstApp, runtime: firstRuntime } = createGitDBApp({
+      runtimeOptions: {
+        apiBaseUrl: gh.baseUrl,
+        allowInsecureLocalhostTest: true,
+        onBootstrapTokenGenerated: (tok) => {
+          bootstrapToken = tok;
+        },
+      },
+    });
+    await firstRuntime.initializeFromEnvironment();
+
+    const bootLogin = await firstApp.inject({
+      method: 'POST',
+      url: '/admin/login',
+      payload: { bootstrapToken },
+    });
+    const cookie = String(bootLogin.headers['set-cookie']).split(';')[0]!;
+    const csrfToken = bootLogin.json<{ csrfToken: string }>().csrfToken;
+
+    const setupRes = await firstApp.inject({
+      method: 'POST',
+      url: '/admin/setup',
+      headers: { cookie, 'x-csrf-token': csrfToken },
+      payload: {
+        pat,
+        owner: 'alice',
+        repo: 'env-restart-store',
+        adminUsername: 'admin',
+        adminPassword: 'RestartStrongPassword!1',
+      },
+    });
+    expect(setupRes.statusCode).toBe(200);
+    await firstApp.close();
+
+    // Simulate server restart using .env.example style envRepo ("owner/repo") with no envOwner or encryption key
+    const { app: restartedApp, runtime: restartedRuntime } = createGitDBApp({
+      runtimeOptions: {
+        envPat: pat,
+        envRepo: 'alice/env-restart-store',
+        apiBaseUrl: gh.baseUrl,
+        allowInsecureLocalhostTest: true,
+      },
+    });
+    await restartedRuntime.initializeFromEnvironment();
+
+    const sessionRes = await restartedApp.inject({ method: 'GET', url: '/admin/session' });
+    expect(sessionRes.statusCode).toBe(200);
+    expect(
+      sessionRes.json<{
+        setupState: {
+          lifecycleState: string;
+          isBootstrapActive: boolean;
+          needsAdminPassword: boolean;
+        };
+      }>().setupState
+    ).toMatchObject({
+      lifecycleState: 'ready',
+      isBootstrapActive: false,
+      needsAdminPassword: false,
+    });
+
+    const pwdLoginRes = await restartedApp.inject({
+      method: 'POST',
+      url: '/admin/login',
+      payload: { username: 'admin', password: 'RestartStrongPassword!1' },
+    });
+    expect(pwdLoginRes.statusCode).toBe(200);
+    expect(pwdLoginRes.json<{ authenticated: boolean; user: string }>().user).toBe('admin');
+
+    await restartedApp.close();
+  });
+
+  it('supports listing/creating logical databases and database-scoped admin collections & documents', async () => {
+    gh.seedRepo('alice', 'admin-db-explorer', true);
+    let bootstrapToken = '';
+    const { app, runtime } = createGitDBApp({
+      runtimeOptions: {
+        apiBaseUrl: gh.baseUrl,
+        allowInsecureLocalhostTest: true,
+        onBootstrapTokenGenerated: (tok) => {
+          bootstrapToken = tok;
+        },
+      },
+    });
+    await runtime.initializeFromEnvironment();
+
+    const bootLogin = await app.inject({
+      method: 'POST',
+      url: '/admin/login',
+      payload: { bootstrapToken },
+    });
+    const cookie = String(bootLogin.headers['set-cookie']).split(';')[0]!;
+    const csrfToken = bootLogin.json<{ csrfToken: string }>().csrfToken;
+
+    const setupRes = await app.inject({
+      method: 'POST',
+      url: '/admin/setup',
+      headers: { cookie, 'x-csrf-token': csrfToken },
+      payload: {
+        pat,
+        owner: 'alice',
+        repo: 'admin-db-explorer',
+        adminUsername: 'admin',
+        adminPassword: 'DbExplorerPassword!1',
+      },
+    });
+    expect(setupRes.statusCode).toBe(200);
+
+    const listDbs = await app.inject({
+      method: 'GET',
+      url: '/admin/databases',
+      headers: { cookie },
+    });
+    expect(listDbs.statusCode).toBe(200);
+    expect(
+      listDbs.json<{ databases: Array<{ name: string }> }>().databases.map((d) => d.name)
+    ).toContain('default');
+
+    const createDb = await app.inject({
+      method: 'POST',
+      url: '/admin/databases',
+      headers: { cookie, 'x-csrf-token': csrfToken },
+      payload: { name: 'billing' },
+    });
+    expect(createDb.statusCode).toBe(201);
+
+    const createCol = await app.inject({
+      method: 'POST',
+      url: '/admin/databases/billing/collections',
+      headers: { cookie, 'x-csrf-token': csrfToken },
+      payload: { collection: 'invoices' },
+    });
+    expect(createCol.statusCode).toBe(201);
+
+    const createDoc = await app.inject({
+      method: 'POST',
+      url: '/admin/databases/billing/collections/invoices/documents',
+      headers: { cookie, 'x-csrf-token': csrfToken },
+      payload: { totalCents: 4900, status: 'paid' },
+    });
+    expect(createDoc.statusCode).toBe(201);
+    const createdId = String(createDoc.json<{ document: { _id: string } }>().document._id);
+
+    const listDocs = await app.inject({
+      method: 'GET',
+      url: '/admin/databases/billing/collections/invoices/documents',
+      headers: { cookie },
+    });
+    expect(listDocs.statusCode).toBe(200);
+    const items = listDocs.json<{ items: Array<{ _id: string; path: string }> }>().items;
+    expect(items).toHaveLength(1);
+    expect(items[0]?._id).toBe(createdId);
+    expect(items[0]?.path).toMatch(/^databases\/billing\/collections\/invoices\//);
+
+    const defaultCols = await app.inject({
+      method: 'GET',
+      url: '/admin/databases/default/collections',
+      headers: { cookie },
+    });
+    expect(defaultCols.statusCode).toBe(200);
+    expect(defaultCols.json<{ collections: Array<{ name: string }> }>().collections).toEqual([]);
 
     await app.close();
   });

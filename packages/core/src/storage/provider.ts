@@ -15,6 +15,7 @@ export interface StoredDocument {
 }
 
 export type WritePrecondition = { kind: 'absent' } | { kind: 'revision'; revision: string };
+export type BatchWritePrecondition = WritePrecondition | { kind: 'any' };
 
 export interface CommitResult {
   revision: string;
@@ -25,6 +26,37 @@ export interface CommitResult {
 export interface DeleteResult {
   commitSha?: string | undefined;
   treeSha?: string | undefined;
+}
+
+export interface BatchPutOperation {
+  kind: 'put';
+  path: string;
+  content: string | Record<string, unknown>;
+  precondition: BatchWritePrecondition;
+}
+
+export interface BatchDeleteOperation {
+  kind: 'delete';
+  path: string;
+  expectedRevision?: string | undefined;
+  allowMissing?: boolean | undefined;
+}
+
+export type CommitBatchOperation = BatchPutOperation | BatchDeleteOperation;
+
+export interface BatchCommitOptions {
+  commitMessage?: string | undefined;
+  expectedHeadCommitSha?: string | undefined;
+  maxBatchOps?: number | undefined;
+  maxBatchBytes?: number | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+export interface BatchCommitResult {
+  commitSha: string;
+  treeSha: string;
+  revisions: Record<string, string>;
+  deletedPaths: string[];
 }
 
 export interface ListPathsResult {
@@ -63,6 +95,10 @@ export interface StorageProvider {
     expectedRevision: string,
     options?: WriteOperationOptions
   ): Promise<DeleteResult>;
+  applyBatch?(
+    operations: readonly CommitBatchOperation[],
+    options?: BatchCommitOptions
+  ): Promise<BatchCommitResult>;
   listPaths(
     prefix: string,
     cursor?: string,

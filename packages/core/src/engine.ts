@@ -1,20 +1,33 @@
 import {
-  documentPath,
+  databaseCollectionPrefix,
+  databaseCollectionsRoot,
+  databaseDocumentPath,
+  DEFAULT_DATABASE_NAME,
   generateObjectId,
-  parseDocumentPath,
+  parseDatabaseDocumentPath,
+  prepareUserPayload,
   SchemaValidationError,
   validateCollectionName,
   validateCreate,
+  validateDatabaseName,
   validatePatch,
   validateReplace,
   type DocumentLayout,
   type ValidationResult,
 } from '@gitdb/schema';
 import type { SchemaRegistry } from './collections/schema-registry.js';
-import type { KeyedAsyncLockManager } from './concurrency/doc-locks.js';
+import { docLockKey, type KeyedAsyncLockManager } from './concurrency/doc-locks.js';
+import { IdempotencyManager } from './concurrency/idempotency.js';
 import type { RepoCommitCoordinator } from './concurrency/repo-coordinator.js';
-import { NotFoundError, PreconditionFailedError, ValidationError } from './errors/domain-error.js';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+  ProviderError,
+  ValidationError,
+} from './errors/domain-error.js';
 import type {
+  BatchCommitResult,
+  CommitBatchOperation,
   CommitResult,
   ControlPlaneRepoProvider,
   DeleteResult,
@@ -22,7 +35,12 @@ import type {
   StoredDocument,
   WritePrecondition,
 } from './storage/provider.js';
-import type { RepoConfigFile, RepoSettingsFile } from './storage/repo-files.js';
+import {
+  createDefaultRepoDatabases,
+  type RepoConfigFile,
+  type RepoDatabasesFile,
+  type RepoSettingsFile,
+} from './storage/repo-files.js';
 
 export interface DocumentResult {
   document: Record<string, unknown>;
@@ -45,22 +63,29 @@ export interface ListDocumentsResult {
 
 export interface DocumentCachePort {
   get(path: string, bypassCache?: boolean): StoredDocument | null | undefined;
+  peekForHeadVerification?(path: string): StoredDocument | undefined;
   set(doc: StoredDocument): void;
   invalidate(path: string): void;
   peekRevision(path: string): string | undefined;
+}
+
+export interface BatchDocumentMutation {
+  operation: CommitBatchOperation;
+  docId?: string | undefined;
+  document?: Record<string, unknown> | undefined;
+  cacheDocument?: boolean | undefined;
 }
 
 export interface EngineHooks {
   onCommitObserved?:
     | ((result: { commitSha?: string | undefined; treeSha?: string | undefined }) => void)
     | undefined;
+  getObservedCommitSha?: (() => string | undefined) | undefined;
+  onRemoteHeadChanged?:
+    | ((remoteCommitSha: string, signal?: AbortSignal) => Promise<void> | void)
+    | undefined;
   dedupeRead?:
     (<T>(key: string, fn: () => Promise<T>, signal?: AbortSignal) => Promise<T>) | undefined;
-}
-
-interface IdempotencyEntry {
-  expiresAt: number;
-  promise: Promise<DocumentResult>;
 }
 
 /**
@@ -71,35 +96,42 @@ export class GitDBEngine {
   private controlProvider?: ControlPlaneRepoProvider | undefined;
   private repoConfig: RepoConfigFile;
   private settings: RepoSettingsFile;
+  private databases: RepoDatabasesFile;
   private readonly schemas: SchemaRegistry;
   private readonly locks: KeyedAsyncLockManager;
   private readonly coordinator: RepoCommitCoordinator;
   private readonly cache?: DocumentCachePort | undefined;
+  private readonly idempotency: IdempotencyManager;
   private readonly hooks: EngineHooks;
-  private readonly idempotencyCache = new Map<string, IdempotencyEntry>();
-  private readonly maxIdempotencyEntries = 256;
-  private readonly idempotencyTtlMs = 5 * 60_000;
 
   constructor(deps: {
     provider: StorageProvider;
     controlProvider?: ControlPlaneRepoProvider | undefined;
     repoConfig: RepoConfigFile;
     settings: RepoSettingsFile;
+    databases?: RepoDatabasesFile | undefined;
     schemas: SchemaRegistry;
     locks: KeyedAsyncLockManager;
     coordinator: RepoCommitCoordinator;
     cache?: DocumentCachePort | undefined;
+    idempotency?: IdempotencyManager | undefined;
     hooks?: EngineHooks | undefined;
   }) {
     this.provider = deps.provider;
     this.controlProvider = deps.controlProvider;
     this.repoConfig = deps.repoConfig;
     this.settings = deps.settings;
+    this.databases = deps.databases ?? createDefaultRepoDatabases(true);
     this.schemas = deps.schemas;
     this.locks = deps.locks;
     this.coordinator = deps.coordinator;
     this.cache = deps.cache;
+    this.idempotency = deps.idempotency ?? new IdempotencyManager();
     this.hooks = deps.hooks ?? {};
+  }
+
+  public getIdempotencyStats(): { entries: number; maxEntries: number; inFlight: number } {
+    return this.idempotency.getStats();
   }
 
   public setProvider(provider: StorageProvider, controlProvider?: ControlPlaneRepoProvider): void {
@@ -109,9 +141,28 @@ export class GitDBEngine {
     }
   }
 
-  public updateConfig(repoConfig: RepoConfigFile, settings: RepoSettingsFile): void {
+  public updateConfig(
+    repoConfig: RepoConfigFile,
+    settings: RepoSettingsFile,
+    databases?: RepoDatabasesFile
+  ): void {
     this.repoConfig = repoConfig;
     this.settings = settings;
+    if (databases) {
+      this.databases = databases;
+    }
+  }
+
+  public getDatabases(): RepoDatabasesFile {
+    return this.databases;
+  }
+
+  public isLegacyRootDatabase(database: string): boolean {
+    if (database !== DEFAULT_DATABASE_NAME) {
+      return false;
+    }
+    const entry = this.databases.databases[DEFAULT_DATABASE_NAME];
+    return entry?.legacyRootLayout ?? true;
   }
 
   public getRepoConfig(): RepoConfigFile {
@@ -137,6 +188,18 @@ export class GitDBEngine {
     };
   }
 
+  private validateDatabase(database?: string): string {
+    const candidate = database ?? this.databases.defaultDatabase ?? DEFAULT_DATABASE_NAME;
+    try {
+      return validateDatabaseName(candidate);
+    } catch (err) {
+      if (err instanceof SchemaValidationError) {
+        throw new ValidationError(err.message, { issues: err.issues }, err);
+      }
+      throw err;
+    }
+  }
+
   private validateCollection(collection: string): string {
     try {
       return validateCollectionName(collection);
@@ -148,15 +211,26 @@ export class GitDBEngine {
     }
   }
 
-  private derivePath(collection: string, id: string): string {
+  private derivePath(database: string, collection: string, id: string): string {
     try {
-      return documentPath(collection, id, this.getLayout(), this.getCollectionsRoot());
+      return databaseDocumentPath(database, collection, id, this.getLayout(), {
+        collectionsRoot: this.getCollectionsRoot(),
+        legacyRoot: this.isLegacyRootDatabase(database),
+      });
     } catch (err) {
       if (err instanceof SchemaValidationError) {
         throw new ValidationError(err.message, { issues: err.issues }, err);
       }
       throw err;
     }
+  }
+
+  public getDatabaseCollectionsRoot(database: string): string {
+    const validDb = this.validateDatabase(database);
+    return databaseCollectionsRoot(validDb, {
+      collectionsRoot: this.getCollectionsRoot(),
+      legacyRoot: this.isLegacyRootDatabase(validDb),
+    });
   }
 
   private requireValid(result: ValidationResult): Record<string, unknown> {
@@ -169,62 +243,53 @@ export class GitDBEngine {
   public async createDocument(
     collection: string,
     rawPayload: unknown,
-    options: { idempotencyKey?: string | undefined; signal?: AbortSignal | undefined } = {}
+    options: {
+      database?: string | undefined;
+      idempotencyKey?: string | undefined;
+      signal?: AbortSignal | undefined;
+    } = {}
   ): Promise<DocumentResult> {
+    const validDb = this.validateDatabase(options.database);
     const validCollection = this.validateCollection(collection);
-
-    if (options.idempotencyKey) {
-      const cacheKey = `${validCollection}:${options.idempotencyKey}`;
-      const now = Date.now();
-      const existing = this.idempotencyCache.get(cacheKey);
-      if (existing && existing.expiresAt > now) {
-        return existing.promise;
-      }
-
-      const promise = this.executeCreate(validCollection, rawPayload, options.signal).catch(
-        (err: unknown) => {
-          // Do not cache failed/unknown creates beyond failure unless reconciled separately.
-          this.idempotencyCache.delete(cacheKey);
-          throw err;
-        }
-      );
-
-      this.storeIdempotencyEntry(cacheKey, now + this.idempotencyTtlMs, promise);
-      return promise;
-    }
-
-    return this.executeCreate(validCollection, rawPayload, options.signal);
-  }
-
-  private storeIdempotencyEntry(
-    key: string,
-    expiresAt: number,
-    promise: Promise<DocumentResult>
-  ): void {
-    const now = Date.now();
-    for (const [k, entry] of this.idempotencyCache) {
-      if (entry.expiresAt <= now) {
-        this.idempotencyCache.delete(k);
-      }
-    }
-    while (this.idempotencyCache.size >= this.maxIdempotencyEntries) {
-      const oldestKey = this.idempotencyCache.keys().next().value;
-      if (oldestKey === undefined) break;
-      this.idempotencyCache.delete(oldestKey);
-    }
-    this.idempotencyCache.set(key, { expiresAt, promise });
-  }
-
-  private async executeCreate(
-    collection: string,
-    rawPayload: unknown,
-    signal?: AbortSignal
-  ): Promise<DocumentResult> {
-    const schema = this.schemas.get(collection);
+    const schema = this.schemas.get(validCollection, validDb);
     const bounds = this.getPayloadBounds();
     const userFields = this.requireValid(validateCreate(schema, rawPayload, bounds));
 
-    const id = generateObjectId();
+    if (options.idempotencyKey) {
+      let cleanRawPayload: Record<string, unknown>;
+      try {
+        cleanRawPayload = prepareUserPayload(rawPayload, {
+          mode: 'create',
+          maxDepth: bounds.maxDepth,
+          maxBytes: bounds.maxBytes,
+        });
+      } catch {
+        cleanRawPayload = userFields;
+      }
+
+      return this.idempotency.runCreate({
+        idempotencyKey: options.idempotencyKey,
+        database: validDb,
+        collection: validCollection,
+        payload: cleanRawPayload,
+        allocateId: () => generateObjectId(),
+        createWithId: (docId) =>
+          this.executeCreate(validDb, validCollection, userFields, docId, options.signal),
+        reconcileById: (docId) =>
+          this.reconcileDocument(validCollection, docId, options.signal, validDb),
+      });
+    }
+
+    return this.executeCreate(validDb, validCollection, userFields, generateObjectId(), options.signal);
+  }
+
+  private async executeCreate(
+    database: string,
+    collection: string,
+    userFields: Record<string, unknown>,
+    id: string,
+    signal?: AbortSignal
+  ): Promise<DocumentResult> {
     const nowIso = new Date().toISOString();
     const document: Record<string, unknown> = {
       _id: id,
@@ -233,7 +298,9 @@ export class GitDBEngine {
       updatedAt: nowIso,
     };
 
-    const path = this.derivePath(collection, id);
+    const path = this.derivePath(database, collection, id);
+    const targetPrefix =
+      database === DEFAULT_DATABASE_NAME ? collection : `${database}/${collection}`;
 
     const committed = await this.coordinator.runExclusive(
       () =>
@@ -241,7 +308,7 @@ export class GitDBEngine {
           path,
           document,
           { kind: 'absent' },
-          { commitMessage: `gitdb: create ${collection}/${id}`, signal }
+          { commitMessage: `gitdb: create ${targetPrefix}/${id}`, signal }
         ),
       signal
     );
@@ -267,14 +334,69 @@ export class GitDBEngine {
   }
 
   /**
+   * Executes an atomic multi-file commit via the active `StorageProvider` and synchronizes
+   * clean-document LRU entries and observer hooks across all modified and deleted paths.
+   */
+  public async executeBatchDocuments(
+    mutations: readonly BatchDocumentMutation[],
+    options: { commitMessage: string; signal?: AbortSignal | undefined }
+  ): Promise<BatchCommitResult> {
+    if (!this.provider.applyBatch) {
+      throw new ProviderError('Active storage provider does not support atomic batch commits.', {
+        httpStatus: 501,
+      });
+    }
+    const applyBatch = this.provider.applyBatch.bind(this.provider);
+    const operations = mutations.map((m) => m.operation);
+    const result = await this.coordinator.runExclusive(
+      () =>
+        applyBatch(operations, {
+          commitMessage: options.commitMessage,
+          signal: options.signal,
+        }),
+      options.signal
+    );
+
+    this.hooks.onCommitObserved?.({
+      commitSha: result.commitSha,
+      treeSha: result.treeSha,
+    });
+
+    for (const mut of mutations) {
+      if (mut.operation.kind === 'delete') {
+        this.cache?.invalidate(mut.operation.path);
+      } else if (mut.cacheDocument !== false && mut.document && mut.docId) {
+        const revision = result.revisions[mut.operation.path];
+        if (revision) {
+          this.cache?.set({
+            id: mut.docId,
+            path: mut.operation.path,
+            revision,
+            observedCommitSha: result.commitSha,
+            value: mut.document,
+          });
+        }
+      }
+    }
+
+    for (const deletedPath of result.deletedPaths) {
+      this.cache?.invalidate(deletedPath);
+    }
+
+    return result;
+  }
+
+  /**
    * Checks whether an uncertain/timed-out write for a known ID actually persisted remotely.
    */
   public async reconcileDocument(
     collection: string,
     id: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    database?: string
   ): Promise<DocumentResult | null> {
-    const path = this.derivePath(collection, id);
+    const validDb = this.validateDatabase(database);
+    const path = this.derivePath(validDb, this.validateCollection(collection), id);
     const stored = await this.provider.getDocument(path, signal);
     if (!stored) {
       this.cache?.invalidate(path);
@@ -292,30 +414,71 @@ export class GitDBEngine {
   public async getDocument(
     collection: string,
     id: string,
-    options: { bypassCache?: boolean | undefined; signal?: AbortSignal | undefined } = {}
+    options: {
+      database?: string | undefined;
+      bypassCache?: boolean | undefined;
+      signal?: AbortSignal | undefined;
+    } = {}
   ): Promise<DocumentResult | null> {
-    const path = this.derivePath(collection, id);
+    const validDb = this.validateDatabase(options.database);
+    const validCollection = this.validateCollection(collection);
+    const path = this.derivePath(validDb, validCollection, id);
+
+    let observedRemoteHeadSha: string | undefined;
 
     if (!options.bypassCache) {
-      const cached = this.cache?.get(path, false);
-      if (cached) {
-        return {
-          document: cached.value,
-          revision: cached.revision,
-          path: cached.path,
-          commitSha: cached.observedCommitSha,
-        };
+      if (this.settings.cache.freshnessPolicy === 'verify-head') {
+        const headCandidate = this.cache?.peekForHeadVerification?.(path);
+        try {
+          const head = await this.provider.getRepositoryHead(options.signal);
+          observedRemoteHeadSha = head.commitSha;
+          if (headCandidate?.observedCommitSha === head.commitSha) {
+            return {
+              document: headCandidate.value,
+              revision: headCandidate.revision,
+              path: headCandidate.path,
+              commitSha: head.commitSha,
+            };
+          }
+          if (headCandidate) {
+            this.cache?.invalidate(path);
+          }
+          if (
+            headCandidate?.observedCommitSha &&
+            headCandidate.observedCommitSha !== head.commitSha
+          ) {
+            await this.hooks.onRemoteHeadChanged?.(head.commitSha, options.signal);
+          }
+        } catch {
+          // If HEAD lookup cannot run, fall back cleanly to an upstream document fetch.
+        }
+      } else {
+        const cached = this.cache?.get(path, false);
+        if (cached) {
+          return {
+            document: cached.value,
+            revision: cached.revision,
+            path: cached.path,
+            commitSha: cached.observedCommitSha,
+          };
+        }
       }
     }
 
     const fetchFn = async (): Promise<StoredDocument | null> => {
       const doc = await this.provider.getDocument(path, options.signal);
       if (doc) {
-        this.cache?.set(doc);
-      } else {
-        this.cache?.invalidate(path);
+        const commitSha =
+          doc.observedCommitSha ?? observedRemoteHeadSha ?? this.hooks.getObservedCommitSha?.();
+        const tagged: StoredDocument = {
+          ...doc,
+          ...(commitSha ? { observedCommitSha: commitSha } : {}),
+        };
+        this.cache?.set(tagged);
+        return tagged;
       }
-      return doc;
+      this.cache?.invalidate(path);
+      return null;
     };
 
     const stored = this.hooks.dedupeRead
@@ -338,7 +501,11 @@ export class GitDBEngine {
     collection: string,
     id: string,
     rawPatch: unknown,
-    options: { expectedRevision?: string | undefined; signal?: AbortSignal | undefined } = {}
+    options: {
+      database?: string | undefined;
+      expectedRevision?: string | undefined;
+      signal?: AbortSignal | undefined;
+    } = {}
   ): Promise<DocumentResult> {
     return this.mutateDocument(collection, id, 'patch', rawPatch, options);
   }
@@ -347,7 +514,11 @@ export class GitDBEngine {
     collection: string,
     id: string,
     rawPayload: unknown,
-    options: { expectedRevision?: string | undefined; signal?: AbortSignal | undefined } = {}
+    options: {
+      database?: string | undefined;
+      expectedRevision?: string | undefined;
+      signal?: AbortSignal | undefined;
+    } = {}
   ): Promise<DocumentResult> {
     return this.mutateDocument(collection, id, 'put', rawPayload, options);
   }
@@ -357,10 +528,15 @@ export class GitDBEngine {
     id: string,
     mode: 'patch' | 'put',
     rawPayload: unknown,
-    options: { expectedRevision?: string | undefined; signal?: AbortSignal | undefined }
+    options: {
+      database?: string | undefined;
+      expectedRevision?: string | undefined;
+      signal?: AbortSignal | undefined;
+    }
   ): Promise<DocumentResult> {
+    const validDb = this.validateDatabase(options.database);
     const validCollection = this.validateCollection(collection);
-    const path = this.derivePath(validCollection, id);
+    const path = this.derivePath(validDb, validCollection, id);
 
     if (this.settings.limits.requireIfMatch && !options.expectedRevision) {
       throw new PreconditionFailedError(
@@ -368,7 +544,7 @@ export class GitDBEngine {
       );
     }
 
-    const schema = this.schemas.get(validCollection);
+    const schema = this.schemas.get(validCollection, validDb);
     const bounds = this.getPayloadBounds();
 
     // Validate caller payload upfront before acquiring lock/reading upstream.
@@ -381,7 +557,9 @@ export class GitDBEngine {
       throw new ValidationError('PATCH payload must include at least one updatable field.');
     }
 
-    const lockKey = `${validCollection}:${id}`;
+    const lockKey = docLockKey(validDb, validCollection, id);
+    const targetPrefix =
+      validDb === DEFAULT_DATABASE_NAME ? validCollection : `${validDb}/${validCollection}`;
     return this.locks.withLock(
       lockKey,
       async () => {
@@ -430,7 +608,7 @@ export class GitDBEngine {
               path,
               nextDoc,
               { kind: 'revision', revision: current.revision },
-              { commitMessage: `gitdb: ${mode} ${validCollection}/${id}`, signal: options.signal }
+              { commitMessage: `gitdb: ${mode} ${targetPrefix}/${id}`, signal: options.signal }
             ),
           options.signal
         );
@@ -464,10 +642,15 @@ export class GitDBEngine {
   public async deleteDocument(
     collection: string,
     id: string,
-    options: { expectedRevision?: string | undefined; signal?: AbortSignal | undefined } = {}
+    options: {
+      database?: string | undefined;
+      expectedRevision?: string | undefined;
+      signal?: AbortSignal | undefined;
+    } = {}
   ): Promise<DeleteResult> {
+    const validDb = this.validateDatabase(options.database);
     const validCollection = this.validateCollection(collection);
-    const path = this.derivePath(validCollection, id);
+    const path = this.derivePath(validDb, validCollection, id);
 
     if (this.settings.limits.requireIfMatch && !options.expectedRevision) {
       throw new PreconditionFailedError(
@@ -475,7 +658,9 @@ export class GitDBEngine {
       );
     }
 
-    const lockKey = `${validCollection}:${id}`;
+    const lockKey = docLockKey(validDb, validCollection, id);
+    const targetPrefix =
+      validDb === DEFAULT_DATABASE_NAME ? validCollection : `${validDb}/${validCollection}`;
     return this.locks.withLock(
       lockKey,
       async () => {
@@ -495,7 +680,7 @@ export class GitDBEngine {
         const deleted = await this.coordinator.runExclusive(
           () =>
             this.provider.deleteDocument(path, current.revision, {
-              commitMessage: `gitdb: delete ${validCollection}/${id}`,
+              commitMessage: `gitdb: delete ${targetPrefix}/${id}`,
               signal: options.signal,
             }),
           options.signal
@@ -518,23 +703,33 @@ export class GitDBEngine {
   public async listDocuments(
     collection: string,
     options: {
+      database?: string | undefined;
       cursor?: string | undefined;
       limit?: number | undefined;
       signal?: AbortSignal | undefined;
     } = {}
   ): Promise<ListDocumentsResult> {
+    const validDb = this.validateDatabase(options.database);
     const validCollection = this.validateCollection(collection);
     const maxLimit = this.settings.limits.maxListLimit;
     const defaultLimit = this.settings.limits.defaultListLimit;
     const limit = Math.max(1, Math.min(options.limit ?? defaultLimit, maxLimit));
 
-    const prefix = `${this.getCollectionsRoot()}/${validCollection}`;
+    const prefix = databaseCollectionPrefix(validDb, validCollection, {
+      collectionsRoot: this.getCollectionsRoot(),
+      legacyRoot: this.isLegacyRootDatabase(validDb),
+    });
     const res = await this.provider.listPaths(prefix, options.cursor, limit, options.signal);
 
     const items: ListDocumentsItem[] = [];
     for (const p of res.paths) {
-      const parsed = parseDocumentPath(p, this.getLayout(), this.getCollectionsRoot());
-      if (!parsed) continue;
+      const parsed = parseDatabaseDocumentPath(p, this.getLayout(), {
+        collectionsRoot: this.getCollectionsRoot(),
+        allowLegacyDefaultRoot: this.isLegacyRootDatabase(validDb),
+      });
+      if (!parsed || parsed.database !== validDb || parsed.collection !== validCollection) {
+        continue;
+      }
       const rev = this.cache?.peekRevision(p);
       items.push({
         _id: parsed.id,

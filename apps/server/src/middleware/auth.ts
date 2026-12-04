@@ -52,8 +52,9 @@ export function authenticateApiRequest(
   req: FastifyRequest,
   apiKeys: ApiKeyService,
   scope: ApiKeyScope,
-  collection?: string
+  collection?: string,
+  database?: string
 ): RepoApiKeyRecord {
   const rawKey = extractApiKeyFromRequest(req);
-  return apiKeys.authenticate(rawKey, scope, collection);
+  return apiKeys.authenticate(rawKey, scope, collection, database);
 }

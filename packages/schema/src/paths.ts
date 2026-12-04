@@ -8,10 +8,52 @@ export const COLLECTION_NAME_REGEX = /^[a-z][a-z0-9_-]{0,63}$/;
 /** Collection names disallowed even if syntactically valid to avoid control-plane collisions. */
 export const RESERVED_COLLECTION_NAMES = new Set(['collections', 'admin', 'health', 'gitdb']);
 
+/** Strict database name allowlist matching MongoDB-safe URL/filesystem path boundaries. */
+export const DATABASE_NAME_REGEX = /^[a-z][a-z0-9_-]{0,63}$/;
+
+/** Reserved logical database names avoiding collisions with admin/control-plane routes. */
+export const RESERVED_DATABASE_NAMES = new Set([
+  'admin',
+  'local',
+  'config',
+  'gitdb',
+  'health',
+  'databases',
+]);
+
 /** Supported repository sharding layouts for JSON document paths. */
 export type DocumentLayout = 'sha256-prefix-1x2' | 'sha256-prefix-2x2';
 
+export const DEFAULT_DATABASE_NAME = 'default';
+export const DEFAULT_DATABASES_ROOT = 'databases';
 export const DEFAULT_COLLECTIONS_ROOT = 'collections';
+
+export interface DatabasePathOptions {
+  databasesRoot?: string | undefined;
+  collectionsRoot?: string | undefined;
+  legacyRoot?: boolean | undefined;
+}
+
+/**
+ * Validates a logical database name against the strict allowlist and reserved names.
+ */
+export function validateDatabaseName(name: unknown): string {
+  if (
+    typeof name !== 'string' ||
+    !DATABASE_NAME_REGEX.test(name) ||
+    RESERVED_DATABASE_NAMES.has(name)
+  ) {
+    throw new SchemaValidationError('Invalid database name.', [
+      {
+        path: 'database',
+        code: 'invalid_database_name',
+        message:
+          'Database name must match /^[a-z][a-z0-9_-]{0,63}$/ and must not use reserved names.',
+      },
+    ]);
+  }
+  return name;
+}
 
 /**
  * Validates a collection name against the allowlist and reserved names.
@@ -122,4 +164,97 @@ export function parseDocumentPath(
   // Confirm bucket prefix actually matches the SHA-256 derivation for this ID.
   const expected = documentPath(collection, id, layout, validRoot);
   return expected === repoPath ? { collection, id } : null;
+}
+
+/**
+ * Resolves the repository directory root containing collections for a logical database.
+ */
+export function databaseCollectionsRoot(
+  database: string,
+  options: DatabasePathOptions = {}
+): string {
+  const validDb = validateDatabaseName(database);
+  const validColRoot = validateCollectionsRoot(options.collectionsRoot ?? DEFAULT_COLLECTIONS_ROOT);
+  if (options.legacyRoot && validDb === DEFAULT_DATABASE_NAME) {
+    return validColRoot;
+  }
+  const validDbRoot = validateCollectionsRoot(options.databasesRoot ?? DEFAULT_DATABASES_ROOT);
+  return `${validDbRoot}/${validDb}/${validColRoot}`;
+}
+
+/**
+ * Returns the repository directory prefix for `(database, collection)`.
+ */
+export function databaseCollectionPrefix(
+  database: string,
+  collection: string,
+  options: DatabasePathOptions = {}
+): string {
+  return collectionPrefix(collection, databaseCollectionsRoot(database, options));
+}
+
+/**
+ * Derives the deterministic repository path for `(database, collection, id)` using SHA-256 sharding.
+ */
+export function databaseDocumentPath(
+  database: string,
+  collection: string,
+  id: string,
+  layout: DocumentLayout = 'sha256-prefix-1x2',
+  options: DatabasePathOptions = {}
+): string {
+  return documentPath(collection, id, layout, databaseCollectionsRoot(database, options));
+}
+
+/**
+ * Parses and verifies a database-scoped repository path (and optional `'default'` legacy root path).
+ */
+export function parseDatabaseDocumentPath(
+  repoPath: string,
+  layout: DocumentLayout = 'sha256-prefix-1x2',
+  options: {
+    databasesRoot?: string | undefined;
+    collectionsRoot?: string | undefined;
+    allowLegacyDefaultRoot?: boolean | undefined;
+  } = {}
+): { database: string; collection: string; id: string } | null {
+  const validDbRoot = validateCollectionsRoot(options.databasesRoot ?? DEFAULT_DATABASES_ROOT);
+  const dbRootPrefix = `${validDbRoot}/`;
+
+  if (repoPath.startsWith(dbRootPrefix)) {
+    const remainder = repoPath.slice(dbRootPrefix.length);
+    const firstSlash = remainder.indexOf('/');
+    if (firstSlash <= 0) {
+      return null;
+    }
+    const candidateDb = remainder.slice(0, firstSlash);
+    try {
+      validateDatabaseName(candidateDb);
+    } catch {
+      return null;
+    }
+    const parsed = parseDocumentPath(
+      repoPath,
+      layout,
+      databaseCollectionsRoot(candidateDb, {
+        databasesRoot: validDbRoot,
+        collectionsRoot: options.collectionsRoot,
+        legacyRoot: false,
+      })
+    );
+    return parsed ? { database: candidateDb, ...parsed } : null;
+  }
+
+  if (options.allowLegacyDefaultRoot !== false) {
+    const legacyParsed = parseDocumentPath(
+      repoPath,
+      layout,
+      options.collectionsRoot ?? DEFAULT_COLLECTIONS_ROOT
+    );
+    if (legacyParsed) {
+      return { database: DEFAULT_DATABASE_NAME, ...legacyParsed };
+    }
+  }
+
+  return null;
 }

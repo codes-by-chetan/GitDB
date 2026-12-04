@@ -1,9 +1,11 @@
 import {
   DEFAULT_COLLECTIONS_ROOT,
+  DEFAULT_DATABASE_NAME,
   DEFAULT_MAX_DOCUMENT_BYTES,
   DEFAULT_MAX_NESTING_DEPTH,
   sanitizePayload,
   validateCollectionsRoot,
+  validateDatabaseName,
   type DocumentLayout,
   type SerializedSchema,
 } from '@gitdb/schema';
@@ -12,6 +14,7 @@ import type { StorageMode } from './provider.js';
 
 export const REPO_FORMAT_VERSION = 1 as const;
 export const SETTINGS_VERSION = 1 as const;
+export const DATABASES_VERSION = 1 as const;
 export const AUTH_FILE_VERSION = 1 as const;
 export const SECRETS_FILE_VERSION = 1 as const;
 
@@ -20,9 +23,11 @@ export const MIN_MEMORY_CAP_MB = 256;
 export const CONTROL_PLANE_PATHS = {
   CONFIG: '.gitdb/config.json',
   SETTINGS: '.gitdb/settings.json',
+  DATABASES: '.gitdb/databases.json',
   AUTH: '.gitdb/auth.json',
   SECRETS: '.gitdb/secrets.enc.json',
   SCHEMAS_DIR: '.gitdb/schemas',
+  DATABASES_DIR: '.gitdb/databases',
 } as const;
 
 export type MemoryProfileMode = 'constrained' | 'auto' | 'capped';
@@ -79,12 +84,25 @@ export interface RepoSettingsFile {
   timeouts: ServerTimeoutsSettings;
 }
 
+export interface RepoDatabaseEntry {
+  name: string;
+  createdAt: string;
+  legacyRootLayout?: boolean | undefined;
+}
+
+export interface RepoDatabasesFile {
+  version: 1;
+  defaultDatabase: string;
+  databases: Record<string, RepoDatabaseEntry>;
+}
+
 export interface RepoApiKeyRecord {
   id: string;
   name: string;
   prefix: string;
   hash: string;
   scopes: string[];
+  databases?: string[] | undefined;
   collections?: string[] | undefined;
   createdAt: string;
   revokedAt?: string | undefined;
@@ -111,6 +129,7 @@ export interface RepoEncryptedSecretsFile {
 }
 
 export interface RepoSchemaFile {
+  database?: string | undefined;
   collection: string;
   schema: SerializedSchema;
   updatedAt: string;
@@ -155,6 +174,96 @@ export function createDefaultRepoConfig(
     idType: 'objectid',
     documentLayout: layout,
     collectionsRoot: DEFAULT_COLLECTIONS_ROOT,
+  };
+}
+
+export function createDefaultRepoDatabases(legacyRootForDefault = true): RepoDatabasesFile {
+  return {
+    version: DATABASES_VERSION,
+    defaultDatabase: DEFAULT_DATABASE_NAME,
+    databases: {
+      [DEFAULT_DATABASE_NAME]: {
+        name: DEFAULT_DATABASE_NAME,
+        createdAt: new Date(0).toISOString(),
+        ...(legacyRootForDefault ? { legacyRootLayout: true } : {}),
+      },
+    },
+  };
+}
+
+export function validateRepoDatabases(raw: unknown): RepoDatabasesFile {
+  let clean: Record<string, unknown>;
+  try {
+    clean = sanitizePayload(raw);
+  } catch (err) {
+    throw new ConfigurationError('Invalid .gitdb/databases.json payload.', undefined, err);
+  }
+
+  assertNoSecretKeysInConfig(clean);
+
+  if (clean['version'] !== DATABASES_VERSION) {
+    throw new ConfigurationError(
+      `Unsupported .gitdb/databases.json version: ${String(clean['version'])}.`
+    );
+  }
+
+  let defaultDatabase = DEFAULT_DATABASE_NAME;
+  if (clean['defaultDatabase'] !== undefined) {
+    try {
+      defaultDatabase = validateDatabaseName(clean['defaultDatabase']);
+    } catch (err) {
+      throw new ConfigurationError(
+        'Invalid defaultDatabase in .gitdb/databases.json.',
+        undefined,
+        err
+      );
+    }
+  }
+
+  const rawMap = clean['databases'];
+  if (typeof rawMap !== 'object' || rawMap === null || Array.isArray(rawMap)) {
+    throw new ConfigurationError('.gitdb/databases.json databases field must be an object.');
+  }
+
+  const databases: Record<string, RepoDatabaseEntry> = {};
+  for (const [key, entryRaw] of Object.entries(rawMap as Record<string, unknown>)) {
+    let validName: string;
+    try {
+      validName = validateDatabaseName(key);
+    } catch (err) {
+      throw new ConfigurationError(
+        `Invalid database key "${key}" in .gitdb/databases.json.`,
+        undefined,
+        err
+      );
+    }
+    if (typeof entryRaw !== 'object' || entryRaw === null || Array.isArray(entryRaw)) {
+      throw new ConfigurationError(`Invalid database entry "${key}" in .gitdb/databases.json.`);
+    }
+    const entry = entryRaw as Record<string, unknown>;
+    databases[validName] = {
+      name: validName,
+      createdAt:
+        typeof entry['createdAt'] === 'string' && entry['createdAt']
+          ? entry['createdAt']
+          : new Date().toISOString(),
+      ...(typeof entry['legacyRootLayout'] === 'boolean'
+        ? { legacyRootLayout: entry['legacyRootLayout'] }
+        : {}),
+    };
+  }
+
+  if (!databases[defaultDatabase]) {
+    databases[defaultDatabase] = {
+      name: defaultDatabase,
+      createdAt: new Date(0).toISOString(),
+    };
+  }
+
+  return {
+    version: DATABASES_VERSION,
+    defaultDatabase,
+    databases,
   };
 }
 

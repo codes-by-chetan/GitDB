@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GitDB × Express Workbench</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">G</div>
+          <div>
+            <h1>GitDB × Express Workbench</h1>
+            <p class="subtitle">
+              Layered Express 5 API (Routes → Middlewares → Controllers → Services → @gitdb/client)
+            </p>
+          </div>
+        </div>
+
+        <div class="topbar-status">
+          <div id="dbStatusPill" class="pill pill-neutral">
+            <span class="dot"></span>
+            <span id="dbStatusText">Checking GitDB...</span>
+          </div>
+          <button id="refreshHealthBtn" type="button" class="btn btn-ghost btn-sm">
+            Refresh Status
+          </button>
+
+          <div id="sessionPill" class="session-pill">
+            <span id="sessionUserText" class="session-text">Not signed in</span>
+            <button
+              id="authModeToggleBtn"
+              type="button"
+              class="btn btn-ghost btn-xs"
+              title="Switch request auth mode between HttpOnly Cookie and Bearer Header"
+            >
+              Auth: Cookie
+            </button>
+            <button id="logoutBtn" type="button" class="btn btn-ghost btn-xs hidden">
+              Sign Out
+            </button>
+            <button id="logoutAllBtn" type="button" class="btn btn-danger-ghost btn-xs hidden">
+              Revoke All
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <section id="setupBanner" class="banner banner-warn hidden" role="status">
+        <div>
+          <strong id="setupBannerTitle">GitDB Setup Required</strong>
+          <p id="setupBannerBody"></p>
+        </div>
+        <div class="banner-hint">
+          <code>GITDB_URL</code> + <code>GITDB_API_KEY</code> (scopes:
+          <code>collections:read</code>, <code>documents:read</code>, <code>documents:write</code>,
+          <code>documents:delete</code>)
+        </div>
+      </section>
+
+      <main class="workspace-grid">
+        <section class="panel main-panel">
+          <nav class="tabs" aria-label="Express Workbench Sections">
+            <button type="button" class="tab-btn active" data-tab="auth">Auth &amp; Session</button>
+            <button type="button" class="tab-btn" data-tab="notes">Notes CRUD (ETag)</button>
+            <button type="button" class="tab-btn" data-tab="users">Users &amp; RBAC</button>
+          </nav>
+
+          <!-- Tab 1: Auth & Session -->
+          <div id="tab-auth" class="tab-pane active">
+            <div class="cards-two">
+              <form id="registerForm" class="card">
+                <div class="card-head">
+                  <div>
+                    <h2>Register Account</h2>
+                    <p class="muted">
+                      First registered account gets <code>admin</code> role automatically; later
+                      accounts get <code>member</code>.
+                    </p>
+                  </div>
+                  <button id="fillDemoUserBtn" type="button" class="btn btn-ghost btn-xs">
+                    Fill Demo
+                  </button>
+                </div>
+
+                <label class="field">
+                  <span>Full Name</span>
+                  <input
+                    id="regName"
+                    name="name"
+                    type="text"
+                    placeholder="Ada Lovelace"
+                    minlength="2"
+                    maxlength="80"
+                    required
+                  />
+                </label>
+
+                <label class="field">
+                  <span>Email</span>
+                  <input
+                    id="regEmail"
+                    name="email"
+                    type="email"
+                    placeholder="ada@example.com"
+                    required
+                  />
+                </label>
+
+                <label class="field">
+                  <span>Password (min 8 chars)</span>
+                  <input
+                    id="regPassword"
+                    name="password"
+                    type="password"
+                    placeholder="StrongPass123!"
+                    minlength="8"
+                    maxlength="128"
+                    required
+                  />
+                </label>
+
+                <label class="field">
+                  <span>Bio (optional)</span>
+                  <input
+                    id="regBio"
+                    name="bio"
+                    type="text"
+                    placeholder="Testing Express + GitDB"
+                    maxlength="280"
+                  />
+                </label>
+
+                <div id="registerFeedback" class="form-feedback hidden" role="status"></div>
+                <button id="registerSubmitBtn" type="submit" class="btn btn-primary">
+                  Register &amp; Sign In
+                </button>
+              </form>
+
+              <form id="loginForm" class="card">
+                <div class="card-head">
+                  <div>
+                    <h2>Sign In</h2>
+                    <p class="muted">
+                      Verifies scrypt hash stored in <code>app_users</code> and records session
+                      <code>jti</code>.
+                    </p>
+                  </div>
+                </div>
+
+                <label class="field">
+                  <span>Email</span>
+                  <input
+                    id="loginEmail"
+                    name="email"
+                    type="email"
+                    placeholder="ada@example.com"
+                    required
+                  />
+                </label>
+
+                <label class="field">
+                  <span>Password</span>
+                  <input
+                    id="loginPassword"
+                    name="password"
+                    type="password"
+                    placeholder="Your password"
+                    required
+                  />
+                </label>
+
+                <div id="loginFeedback" class="form-feedback hidden" role="status"></div>
+                <button id="loginSubmitBtn" type="submit" class="btn btn-primary">Sign In</button>
+
+                <div class="callout-subtle">
+                  <strong>Quick Verification Tests</strong>
+                  <div class="btn-row">
+                    <button id="checkMeBtn" type="button" class="btn btn-ghost btn-sm">
+                      GET /auth/me
+                    </button>
+                    <button id="testUnauthBtn" type="button" class="btn btn-ghost btn-sm">
+                      Probe 401 Guard
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <div id="sessionProfileGrid" class="cards-two hidden">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2>Current Session &amp; Profile</h2>
+                    <p class="muted">Document state stored in GitDB <code>app_users</code></p>
+                  </div>
+                  <span id="profileRoleBadge" class="badge badge-neutral">member</span>
+                </div>
+
+                <dl id="sessionDetailsList" class="kv-list"></dl>
+
+                <form id="profileUpdateForm" class="stack-form">
+                  <label class="field">
+                    <span>Update Name</span>
+                    <input id="profileName" name="name" type="text" minlength="2" maxlength="80" />
+                  </label>
+                  <label class="field">
+                    <span>Update Bio</span>
+                    <input id="profileBio" name="bio" type="text" maxlength="280" />
+                  </label>
+                  <button type="submit" class="btn btn-secondary">
+                    Save Profile (with If-Match ETag)
+                  </button>
+                </form>
+              </div>
+
+              <form id="changePasswordForm" class="card">
+                <div class="card-head">
+                  <div>
+                    <h2>Rotate Password</h2>
+                    <p class="muted">
+                      Re-hashes via <code>scrypt</code> and rotates active session tokens.
+                    </p>
+                  </div>
+                </div>
+
+                <label class="field">
+                  <span>Current Password</span>
+                  <input id="curPassword" type="password" required />
+                </label>
+                <label class="field">
+                  <span>New Password (min 8 chars)</span>
+                  <input id="newPassword" type="password" minlength="8" maxlength="128" required />
+                </label>
+                <button type="submit" class="btn btn-secondary">Change Password</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Tab 2: Notes CRUD -->
+          <div id="tab-notes" class="tab-pane">
+            <div class="stack-lg">
+              <form id="createNoteForm" class="card">
+                <div class="card-head">
+                  <div>
+                    <h2>Create Note in GitDB (<code>app_notes</code>)</h2>
+                    <p class="muted">
+                      Commits JSON directly through Express service → <code>NoteModel.create</code>
+                    </p>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <label class="field grow">
+                    <span>Title</span>
+                    <input
+                      id="noteTitle"
+                      type="text"
+                      placeholder="Design Express + GitDB auth flow"
+                      minlength="2"
+                      maxlength="140"
+                      required
+                    />
+                  </label>
+                  <label class="field">
+                    <span>Tag</span>
+                    <select id="noteTag">
+                      <option value="general">general</option>
+                      <option value="work">work</option>
+                      <option value="idea">idea</option>
+                      <option value="urgent">urgent</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span>Content</span>
+                  <textarea
+                    id="noteContent"
+                    rows="3"
+                    placeholder="Write note contents persisted as a Git commit..."
+                    minlength="1"
+                    maxlength="5000"
+                    required
+                  ></textarea>
+                </label>
+
+                <div id="noteFeedback" class="form-feedback hidden" role="status"></div>
+                <div class="btn-row">
+                  <button id="createNoteSubmitBtn" type="submit" class="btn btn-primary">
+                    Commit New Note
+                  </button>
+                </div>
+              </form>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2>Stored Notes &amp; Optimistic Concurrency (<code>If-Match</code>)</h2>
+                    <p class="muted">
+                      Every edit sends the Git blob SHA revision. Click
+                      <strong>Test Stale 412</strong>
+                      to see optimistic lock protection reject outdated writers.
+                    </p>
+                  </div>
+                  <div class="btn-row">
+                    <select id="notesScopeSelect" class="select-sm" aria-label="Notes scope">
+                      <option value="mine">My Notes</option>
+                      <option value="all">All Users (Admin Only)</option>
+                    </select>
+                    <select id="notesStatusSelect" class="select-sm" aria-label="Notes status">
+                      <option value="">All Statuses</option>
+                      <option value="active">Active</option>
+                      <option value="archived">Archived</option>
+                    </select>
+                    <button id="refreshNotesBtn" type="button" class="btn btn-ghost btn-sm">
+                      Refresh Notes
+                    </button>
+                  </div>
+                </div>
+
+                <div id="notesEmptyState" class="empty-state">
+                  Sign in first, then click <strong>Refresh Notes</strong> or create a note above.
+                </div>
+                <div id="notesList" class="item-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Users & RBAC -->
+          <div id="tab-users" class="tab-pane">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>User Directory &amp; Role-Based Access Control</h2>
+                  <p class="muted">
+                    Protected by <code>authorize('admin')</code> middleware. Sign in as a
+                    <code>member</code> and click Refresh to verify <code>403 Forbidden</code>
+                    enforcement.
+                  </p>
+                </div>
+                <button id="refreshUsersBtn" type="button" class="btn btn-primary btn-sm">
+                  Load Users (Admin)
+                </button>
+              </div>
+
+              <div id="usersEmptyState" class="empty-state">
+                Click <strong>Load Users (Admin)</strong> to query <code>GET /api/v1/users</code>.
+              </div>
+              <div id="usersList" class="item-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Column: Live Request Inspector -->
+        <aside class="panel inspector-panel">
+          <div class="card-head">
+            <div>
+              <h2>Live API Inspector</h2>
+              <p class="muted">Inspect HTTP status, latency, ETag &amp; Express JSON envelopes</p>
+            </div>
+            <button id="clearLogsBtn" type="button" class="btn btn-ghost btn-xs">Clear</button>
+          </div>
+
+          <div id="inspectorCurrent" class="inspector-current">
+            <div class="inspector-meta">
+              <span id="inspectorMethod" class="method-pill">READY</span>
+              <span id="inspectorPath" class="mono muted">Waiting for request...</span>
+              <span id="inspectorStatus" class="status-pill">—</span>
+            </div>
+            <div class="inspector-submeta">
+              <span>Elapsed: <strong id="inspectorDuration">—</strong></span>
+              <span>ETag: <code id="inspectorEtag">—</code></span>
+            </div>
+            <pre id="inspectorBody" class="json-view">
+{
+  "hint": "Trigger any Auth, Note, or RBAC action on the left to inspect live Express + GitDB responses."
+}</pre>
+          </div>
+
+          <div class="history-section">
+            <h3>Recent Requests</h3>
+            <div id="historyList" class="history-list"></div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

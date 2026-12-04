@@ -293,4 +293,135 @@ describe('GitHubRestClient and GitHubStorageProvider', () => {
       content: '{"formatVersion":1}',
     });
   });
+
+  it('commits atomic multi-file Git Data API batches with preconditions and force:false ref updates', async () => {
+    const blobs = new Map<string, string>();
+    const files = new Map<string, { sha: string; content: string }>([
+      ['databases/app/indexes/old.json', { sha: 'old_idx_sha', content: '{"_id":"old"}' }],
+    ]);
+    let headCommitSha = 'head_commit_1';
+    let baseTreeSha = 'base_tree_1';
+    let seq = 1;
+    let forcePatchCalled = false;
+    let simulateNonFastForward = false;
+
+    const fetchFn = vi.fn<typeof fetch>(async (input, init) => {
+      await Promise.resolve();
+      const url = asUrl(input);
+      const method = init?.method ?? 'GET';
+
+      if (method === 'GET' && url.includes('/git/ref/heads/main')) {
+        return jsonResponse({ object: { sha: headCommitSha } });
+      }
+      if (method === 'GET' && url.includes(`/git/commits/${headCommitSha}`)) {
+        return jsonResponse({ sha: headCommitSha, tree: { sha: baseTreeSha } });
+      }
+      if (method === 'GET' && url.includes('/contents/')) {
+        const cleanUrl = url.split('?')[0]!;
+        const rel = cleanUrl.split('/contents/')[1]!.split('/').map(decodeURIComponent).join('/');
+        const rec = files.get(rel);
+        if (!rec) return jsonResponse({ message: 'Not Found' }, 404);
+        return jsonResponse({ type: 'file', sha: rec.sha, path: rel });
+      }
+      if (method === 'POST' && url.endsWith('/git/blobs')) {
+        const payload = JSON.parse(bodyString(init)) as { content: string };
+        const sha = `blob_sha_${seq++}`;
+        blobs.set(sha, Buffer.from(payload.content, 'base64').toString('utf8'));
+        return jsonResponse({ sha }, 201);
+      }
+      if (method === 'POST' && url.endsWith('/git/trees')) {
+        const payload = JSON.parse(bodyString(init)) as {
+          base_tree: string;
+          tree: Array<{ path: string; sha: string | null }>;
+        };
+        expect(payload.base_tree).toBe(baseTreeSha);
+        for (const entry of payload.tree) {
+          if (entry.sha === null) {
+            files.delete(entry.path);
+          } else {
+            files.set(entry.path, { sha: entry.sha, content: blobs.get(entry.sha) ?? '' });
+          }
+        }
+        return jsonResponse({ sha: 'tree_sha_2' }, 201);
+      }
+      if (method === 'POST' && url.endsWith('/git/commits')) {
+        return jsonResponse({ sha: 'commit_sha_2', tree: { sha: 'tree_sha_2' } }, 201);
+      }
+      if (method === 'PATCH' && url.includes('/git/refs/heads/main')) {
+        const payload = JSON.parse(bodyString(init)) as { sha: string; force: boolean };
+        expect(payload.force).toBe(false);
+        forcePatchCalled = true;
+        if (simulateNonFastForward) {
+          return jsonResponse({ message: 'Update is not a fast forward' }, 422);
+        }
+        headCommitSha = payload.sha;
+        baseTreeSha = 'tree_sha_2';
+        return jsonResponse({ object: { sha: payload.sha } }, 200);
+      }
+      return jsonResponse({ message: 'Not Found' }, 404);
+    });
+
+    const client = new GitHubRestClient({ pat: secretPat, fetchFn });
+    const provider = new GitHubStorageProvider({
+      owner: 'alice',
+      repo: 'gitdb-store',
+      branch: 'main',
+      client,
+    });
+
+    const docPath = 'databases/app/collections/users/aa/507f1f77bcf86cd799439011.json';
+    const idxPath = 'databases/app/indexes/new.json';
+
+    const batchRes = await provider.applyBatch(
+      [
+        {
+          kind: 'put',
+          path: docPath,
+          content: { _id: '507f1f77bcf86cd799439011', email: 'ada@example.com' },
+          precondition: { kind: 'absent' },
+        },
+        {
+          kind: 'put',
+          path: idxPath,
+          content: { _id: '507f1f77bcf86cd799439011' },
+          precondition: { kind: 'absent' },
+        },
+        {
+          kind: 'delete',
+          path: 'databases/app/indexes/old.json',
+          expectedRevision: 'old_idx_sha',
+        },
+      ],
+      { commitMessage: 'atomic create + swap' }
+    );
+
+    expect(forcePatchCalled).toBe(true);
+    expect(batchRes.commitSha).toBe('commit_sha_2');
+    expect(batchRes.revisions[docPath]).toBeDefined();
+    expect(batchRes.revisions[idxPath]).toBeDefined();
+    expect(batchRes.deletedPaths).toEqual(['databases/app/indexes/old.json']);
+    expect(files.has('databases/app/indexes/old.json')).toBe(false);
+
+    // Precondition failure aborts before creating blobs or advancing HEAD
+    const blobCallsBeforeFail = blobs.size;
+    await expect(
+      provider.applyBatch([
+        { kind: 'put', path: docPath, content: { a: 1 }, precondition: { kind: 'absent' } },
+      ])
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(blobs.size).toBe(blobCallsBeforeFail);
+
+    // Non-fast-forward ref update maps cleanly to ConflictError
+    simulateNonFastForward = true;
+    await expect(
+      provider.applyBatch([
+        {
+          kind: 'put',
+          path: 'databases/app/indexes/other.json',
+          content: { a: 2 },
+          precondition: { kind: 'absent' },
+        },
+      ])
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
 });

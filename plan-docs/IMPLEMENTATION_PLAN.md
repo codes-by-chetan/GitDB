@@ -2,8 +2,8 @@
 
 > **Source Specification:** [GITDB_PROJECT_SPECIFICATION.md](../docs/GITDB_PROJECT_SPECIFICATION.md)  
 > **Workspace Manager:** `pnpm` (`pnpm-workspace.yaml`, `workspace:*` internal links)  
-> **Scope:** Phase 0 through Phase 4 (v1 API-backed core + v1.x opt-in `local-git` clone mode)  
-> **Created:** 2026-12-03
+> **Scope:** Phases 0–4 (`US-001`–`US-019` core Done) + Phases 5–10 (`US-020`–`US-033` Pre-V1 Stabilization & MongoDB-Parity)  
+> **Updated:** 2026-12-04  
 
 ---
 
@@ -38,6 +38,26 @@ plan-docs/
     ├── US-017-safe-git-cli-wrapper/
     ├── US-018-storage-preflight-and-mode-state-machine/
     └── US-019-local-git-crud-sync-and-shutdown/
+├── phase-5-databases-and-atomic-concurrency/
+│   ├── US-020-logical-databases-and-storage-layout/
+│   ├── US-021-atomic-multifile-git-commits/
+│   └── US-022-multikey-locks-idempotency-and-coherence/
+├── phase-6-db-validation-and-hooks/
+│   ├── US-023-rich-schema-validation-normalization-governance/
+│   └── US-024-scoped-schema-sync-and-model-hooks/
+├── phase-7-constraints-and-indexes/
+│   ├── US-025-unique-and-compound-constraints/
+│   └── US-026-secondary-indexes-and-lookups/
+├── phase-8-relations-and-populate/
+│   ├── US-027-schema-refs-and-referential-integrity/
+│   └── US-028-reverse-lookups-and-bounded-populate/
+├── phase-9-mongodb-query-and-sdk-parity/
+│   ├── US-029-mongo-query-and-update-engine/
+│   └── US-030-mongoose-client-sdk-parity/
+└── phase-10-rbac-ip-allowlist-and-admin-ux/
+    ├── US-031-database-users-and-roles-rbac/
+    ├── US-032-ip-whitelisting-and-network-access/
+    └── US-033-admin-ui-loading-ux-and-v1-gate/
 ```
 
 ---
@@ -117,6 +137,48 @@ flowchart TD
     US017 --> US019
     US018 --> US019
     US016 --> US019
+
+    US020["US-020: Logical Databases & Layout (P5)"]
+    US021["US-021: Atomic Multi-File Commits (P5)"]
+    US022["US-022: Multi-Key Locks & Idempotency (P5)"]
+    US023["US-023: Rich DB Validation & Governance (P6)"]
+    US024["US-024: Schema Sync & Model Pre/Post Hooks (P6)"]
+    US025["US-025: Unique Constraints & Indexes (P7)"]
+    US026["US-026: Secondary Indexes & O(1) Lookups (P7)"]
+    US027["US-027: Refs & OnDelete Integrity (P8)"]
+    US028["US-028: FindByRef & Bounded Populate (P8)"]
+    US029["US-029: Mongo Query & Update Engine (P9)"]
+    US030["US-030: Mongoose Client SDK Parity (P9)"]
+    US031["US-031: DB Users & Roles RBAC (P10)"]
+    US032["US-032: IP Whitelisting & CIDR Lists (P10)"]
+    US033["US-033: Admin UI Spinners, Security UI & V1 Gate (P10)"]
+
+    US019 --> US020
+    US019 --> US021
+    US021 --> US022
+    US020 --> US023
+    US020 --> US024
+    US023 --> US024
+    US020 --> US025
+    US022 --> US025
+    US023 --> US025
+    US025 --> US026
+    US022 --> US027
+    US023 --> US027
+    US026 --> US027
+    US027 --> US028
+    US026 --> US029
+    US027 --> US029
+    US024 --> US030
+    US028 --> US030
+    US029 --> US030
+    US020 --> US031
+    US019 --> US032
+    US026 --> US033
+    US028 --> US033
+    US030 --> US033
+    US031 --> US033
+    US032 --> US033
 ```
 
 ---
@@ -135,6 +197,12 @@ Assign stories using the waves below so independent developers never block each 
 | **Wave 5** | **Track A (SDK):** `US-008` → `US-011`<br>**Track B (Admin):** `US-009` → `US-010`<br>**Track C (Memory):** `US-014` | `US-007` (for A & B); `US-012`, `US-013` (for C) | Track A: `packages/client`, `examples/`<br>Track B: `apps/server/src/routes/admin.ts`, `apps/admin/`<br>Track C: `packages/core/src/memory`, `apps/server/src/launcher.ts` |
 | **Wave 6** | **Track A (V1 Gate):** `US-016`<br>**Track B (Phase 4 Prep):** `US-017` | `US-016`: `US-007, 009, 010, 014, 015`<br>`US-017`: `US-003, 014` | Track A: `apps/server/src/lifecycle`, `docker/`, `tests/`<br>Track B: `packages/provider-local-git` |
 | **Wave 7** | **Track A:** `US-018` → `US-019` | `US-016`, `US-017`, `US-006` | `packages/core/src/sync`, `packages/provider-local-git`, admin sync wiring |
+| **Wave 8 (P5)** | **Track A:** `US-020`<br>**Track B:** `US-021` | `US-019` | Track A: `packages/schema`, `apps/server` DB routing<br>Track B: `provider-github`, `provider-local-git` `applyBatch` |
+| **Wave 9 (P5/P6/P10)** | **Track A:** `US-022`<br>**Track B:** `US-023`<br>**Track C:** `US-032` | Track A: `US-021`<br>Track B: `US-020`<br>Track C: `US-019` | Track A: `packages/core/src/concurrency`, `idempotency`<br>Track B: `packages/schema`, validation<br>Track C: `apps/server` IP allowlist |
+| **Wave 10 (P6/P7/P10)** | **Track A:** `US-024`<br>**Track B:** `US-025`<br>**Track C:** `US-031` | Track A: `US-020`, `US-023`<br>Track B: `US-020`, `US-022`, `US-023`<br>Track C: `US-020` | Track A: `packages/client` hooks, `schemas:write`<br>Track B: `packages/core/src/indexes`, unique locks<br>Track C: `apps/server/src/auth` DB RBAC |
+| **Wave 11 (P7/P8)** | **Track A:** `US-026`<br>**Track B:** `US-027` | Track A: `US-025`<br>Track B: `US-022`, `US-023`, `US-026` | Track A: `packages/core`, lookup endpoints<br>Track B: `packages/core/src/relations`, reverse refs |
+| **Wave 12 (P8/P9)** | **Track A:** `US-028`<br>**Track B:** `US-029` | Track A: `US-027`<br>Track B: `US-026`, `US-027` | Track A: `findByRef`, `.populate()`<br>Track B: bounded Mongo query/update engine |
+| **Wave 13 (P9/P10)** | **Track A:** `US-030`<br>**Track B:** `US-033` (`TASK-109`..`111` UI) | Track A: `US-024`, `US-028`, `US-029`<br>Track B: `US-026`, `US-028`, `US-031`, `US-032` | Track A: `@gitdb/client`, `examples/express`<br>Track B: `apps/admin`, `TASK-113` Pre-V1 Gate |
 
 ### Coordination Rules for Parallel Developers
 1. **Contract freeze before Wave 2:** `US-002` and `US-003` define the canonical types (`StorageProvider`, `CommitResult`, `DomainError`, `.gitdb/*` schemas). Merge both before starting Waves 2+.
@@ -150,7 +218,9 @@ Assign stories using the waves below so independent developers never block each 
 - **Milestone 1 (End of Phase 1 / Wave 4):** Working single-server `github-api` CRUD with strict SHA preconditions, PAT bootstrap (env or setup route), private-repo `.gitdb/` hydration, and scoped API keys.
 - **Milestone 2 (End of Phase 2 / Wave 5):** Complete `@gitdb/client` SDK, React Admin UI (setup, repo picker, schemas, API keys, memory controls), and 3 runnable examples.
 - **Milestone 3 (End of Phase 3 / Wave 6 — V1 Release Gate):** 512 MB default + `auto`/`capped` shared-service memory planner, `launcher.ts` `--max-old-space-size` alignment, RSS watchdog, `Buffer` LRU, `BoundedMetadataIndex`, GitHub quota scheduler, SIGTERM drain, Docker build, security/perf/E2E tests passing.
-- **Milestone 4 (End of Phase 4 / Wave 7 — V1.x Local Git Clone):** Safe Git CLI wrapper, preflight checks, rollback-safe activation state machine, remote-confirmed `local-git` writes, fetch/reconcile sync, and SIGTERM final push.
+- **Milestone 4 (End of Phase 4 / Wave 7 — Local Git Clone Core):** Safe Git CLI wrapper, preflight checks, rollback-safe activation state machine, remote-confirmed `local-git` writes, fetch/reconcile sync, and SIGTERM final push.
+- **Milestone 5 (End of Phases 5–7 / Wave 11 — Logical DBs, Atomic Commits & Unique Constraints):** Multi-database paths (`databases/<db>`), Git Data API `applyBatch`, Schema v2 normalization & `pre`/`post` hooks, and atomic unique/secondary indexes with `O(1)` lookup.
+- **Milestone 6 (End of Phases 8–10 / Wave 13 — Full Pre-V1 Local Stabilization & MongoDB Parity Gate):** Referential integrity (`restrict`/`cascade`/`setNull`), `.populate()`, bounded Mongo query/update operators, `@gitdb/client` Mongoose parity, DB Users/Roles RBAC, CIDR IP whitelisting, Admin Studio loading/UX overhaul, and local-soak V1 readiness gate.
 
 ---
 
@@ -202,3 +272,41 @@ When completing a task, update its `- **Status:**`, the task row in its parent `
 | `US-017` | Safe Git CLI Subprocess Wrapper | Done | `TASK-058`..`TASK-060` | `US-003`, `US-014` | [US-017](./phase-4-local-git-clone/US-017-safe-git-cli-wrapper/US-017-safe-git-cli-wrapper.md) |
 | `US-018` | Storage Mode Preflight & Activation State Machine | Done | `TASK-061`..`TASK-063` | `US-006`, `US-014`, `US-017` | [US-018](./phase-4-local-git-clone/US-018-storage-preflight-and-mode-state-machine/US-018-storage-preflight-and-mode-state-machine.md) |
 | `US-019` | Local-Git CRUD Provider, Sync Coordinator & Shutdown Drain | Done | `TASK-064`..`TASK-066` | `US-016`, `US-017`, `US-018` | [US-019](./phase-4-local-git-clone/US-019-local-git-crud-sync-and-shutdown/US-019-local-git-crud-sync-and-shutdown.md) |
+
+### Phase 5 — Logical Databases, Atomic Multi-File Commits & Durable Concurrency
+| Story | Title | Status | Tasks | Dependencies | Link |
+|---|---|---|---|---|---|
+| `US-020` | Logical Database Hierarchy & Storage Layout | Done | `TASK-067`..`TASK-069` | `US-019` | [US-020](./phase-5-databases-and-atomic-concurrency/US-020-logical-databases-and-storage-layout/US-020-logical-databases-and-storage-layout.md) |
+| `US-021` | Atomic Multi-File Git Commits (`github-api` & `local-git`) | Done | `TASK-070`..`TASK-072` | `US-019` | [US-021](./phase-5-databases-and-atomic-concurrency/US-021-atomic-multifile-git-commits/US-021-atomic-multifile-git-commits.md) |
+| `US-022` | Cross-Document Locking, Durable Idempotency & Coherence | Pending | `TASK-073`..`TASK-075` | `US-021` | [US-022](./phase-5-databases-and-atomic-concurrency/US-022-multikey-locks-idempotency-and-coherence/US-022-multikey-locks-idempotency-and-coherence.md) |
+
+### Phase 6 — DB-Level Validation v2, Normalization & Model Lifecycle Hooks
+| Story | Title | Status | Tasks | Dependencies | Link |
+|---|---|---|---|---|---|
+| `US-023` | Rich Schema Validators, Normalization, Immutability & Governance | Pending | `TASK-076`..`TASK-078` | `US-020` | [US-023](./phase-6-db-validation-and-hooks/US-023-rich-schema-validation-normalization-governance/US-023-rich-schema-validation-normalization-governance.md) |
+| `US-024` | Scoped Schema Sync (`schemas:write`) & Model `pre`/`post` Hooks | Pending | `TASK-079`..`TASK-081` | `US-020`, `US-023` | [US-024](./phase-6-db-validation-and-hooks/US-024-scoped-schema-sync-and-model-hooks/US-024-scoped-schema-sync-and-model-hooks.md) |
+
+### Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
+| Story | Title | Status | Tasks | Dependencies | Link |
+|---|---|---|---|---|---|
+| `US-025` | Single-Field, Compound & Sparse Unique Constraints | Pending | `TASK-082`..`TASK-085` | `US-020`, `US-022`, `US-023` | [US-025](./phase-7-constraints-and-indexes/US-025-unique-and-compound-constraints/US-025-unique-and-compound-constraints.md) |
+| `US-026` | Secondary Indexes & O(1) Lookup Endpoints | Pending | `TASK-086`..`TASK-088` | `US-025` | [US-026](./phase-7-constraints-and-indexes/US-026-secondary-indexes-and-lookups/US-026-secondary-indexes-and-lookups.md) |
+
+### Phase 8 — Relations, Referential Integrity & Bounded Hydration
+| Story | Title | Status | Tasks | Dependencies | Link |
+|---|---|---|---|---|---|
+| `US-027` | Schema References (`ref`), Existence Checks & Atomic `onDelete` | Pending | `TASK-089`..`TASK-092` | `US-022`, `US-023`, `US-026` | [US-027](./phase-8-relations-and-populate/US-027-schema-refs-and-referential-integrity/US-027-schema-refs-and-referential-integrity.md) |
+| `US-028` | Indexed Child Lookups (`findByRef`) & Single-Hop `.populate()` | Pending | `TASK-093`..`TASK-095` | `US-027` | [US-028](./phase-8-relations-and-populate/US-028-reverse-lookups-and-bounded-populate/US-028-reverse-lookups-and-bounded-populate.md) |
+
+### Phase 9 — MongoDB Query, Update & Client SDK Parity
+| Story | Title | Status | Tasks | Dependencies | Link |
+|---|---|---|---|---|---|
+| `US-029` | Bounded MongoDB Query Filter, Projection, Sort & Update Engine | Pending | `TASK-096`..`TASK-099` | `US-026`, `US-027` | [US-029](./phase-9-mongodb-query-and-sdk-parity/US-029-mongo-query-and-update-engine/US-029-mongo-query-and-update-engine.md) |
+| `US-030` | Mongoose-Style `@gitdb/client` QueryBuilder & Model Parity | Pending | `TASK-100`..`TASK-102` | `US-024`, `US-028`, `US-029` | [US-030](./phase-9-mongodb-query-and-sdk-parity/US-030-mongoose-client-sdk-parity/US-030-mongoose-client-sdk-parity.md) |
+
+### Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
+| Story | Title | Status | Tasks | Dependencies | Link |
+|---|---|---|---|---|---|
+| `US-031` | Database Users & Fine-Grained Role-Based Access Control | Pending | `TASK-103`..`TASK-105` | `US-020` | [US-031](./phase-10-rbac-ip-allowlist-and-admin-ux/US-031-database-users-and-roles-rbac/US-031-database-users-and-roles-rbac.md) |
+| `US-032` | IP Whitelisting & Network Access Control Lists (CIDR) | Pending | `TASK-106`..`TASK-108` | `US-019` | [US-032](./phase-10-rbac-ip-allowlist-and-admin-ux/US-032-ip-whitelisting-and-network-access/US-032-ip-whitelisting-and-network-access.md) |
+| `US-033` | Admin Studio Loading UX, Management Panels & Pre-V1 Gate | In Progress | `TASK-109`..`TASK-113` | `US-026`, `US-028`, `US-030`, `US-031`, `US-032` | [US-033](./phase-10-rbac-ip-allowlist-and-admin-ux/US-033-admin-ui-loading-ux-and-v1-gate/US-033-admin-ui-loading-ux-and-v1-gate.md) |

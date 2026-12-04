@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "pnpm run build && node --watch ./dist/server.js",
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
     "start": "node ./dist/server.js"
