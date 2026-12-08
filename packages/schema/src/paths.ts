@@ -258,3 +258,157 @@ export function parseDatabaseDocumentPath(
 
   return null;
 }
+
+export const INDEX_NAME_REGEX = /^[a-z0-9_-]{1,64}$/;
+export const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
+
+/**
+ * Validates an index name against safe filesystem and URL allowlists.
+ */
+export function validateIndexName(indexName: unknown): string {
+  if (typeof indexName !== 'string' || !INDEX_NAME_REGEX.test(indexName)) {
+    throw new SchemaValidationError(
+      'Invalid index name. Use 1-64 lowercase alphanumeric, underscore, or hyphen characters.',
+      [
+        {
+          path: 'indexName',
+          code: 'invalid_index_name',
+          message: 'Index name must match /^[a-z0-9_-]{1,64}$/.',
+        },
+      ]
+    );
+  }
+  return indexName;
+}
+
+/**
+ * Returns the repository directory prefix for unique/secondary indexes of `(database, collection)`.
+ */
+export function uniqueIndexPrefix(
+  database: string,
+  collection: string,
+  indexName?: string
+): string {
+  const validDb = validateDatabaseName(database);
+  const validCollection = validateCollectionName(collection);
+  const base = `.gitdb/${DEFAULT_DATABASES_ROOT}/${validDb}/indexes/${validCollection}`;
+  if (indexName === undefined) {
+    return base;
+  }
+  return `${base}/uniq_${validateIndexName(indexName)}`;
+}
+
+/**
+ * Derives the deterministic SHA-256 sharded marker path for a unique index tuple hash.
+ */
+export function uniqueIndexMarkerPath(
+  database: string,
+  collection: string,
+  indexName: string,
+  keyHash: string
+): string {
+  if (!SHA256_HEX_REGEX.test(keyHash)) {
+    throw new SchemaValidationError(`Invalid SHA-256 key hash "${keyHash}" for unique index.`);
+  }
+  return `${uniqueIndexPrefix(database, collection, indexName)}/${keyHash.slice(0, 2)}/${keyHash}.json`;
+}
+
+/**
+ * Returns the repository directory prefix for non-unique secondary index buckets of `(database, collection)`.
+ */
+export function secondaryIndexPrefix(
+  database: string,
+  collection: string,
+  indexName?: string
+): string {
+  const validDb = validateDatabaseName(database);
+  const validCollection = validateCollectionName(collection);
+  const base = `.gitdb/${DEFAULT_DATABASES_ROOT}/${validDb}/indexes/${validCollection}`;
+  if (indexName === undefined) {
+    return base;
+  }
+  return `${base}/idx_${validateIndexName(indexName)}`;
+}
+
+/**
+ * Derives the deterministic bucket manifest path for a secondary index value hash.
+ */
+export function secondaryIndexManifestPath(
+  database: string,
+  collection: string,
+  indexName: string,
+  keyHash: string
+): string {
+  if (!SHA256_HEX_REGEX.test(keyHash)) {
+    throw new SchemaValidationError(`Invalid SHA-256 key hash "${keyHash}" for secondary index.`);
+  }
+  return `${secondaryIndexPrefix(database, collection, indexName)}/${keyHash.slice(0, 2)}/${keyHash}.manifest.json`;
+}
+
+/**
+ * Derives the deterministic sharded bucket page path for a secondary index value hash (`page >= 1`).
+ */
+export function secondaryIndexPagePath(
+  database: string,
+  collection: string,
+  indexName: string,
+  keyHash: string,
+  page: number
+): string {
+  if (!SHA256_HEX_REGEX.test(keyHash)) {
+    throw new SchemaValidationError(`Invalid SHA-256 key hash "${keyHash}" for secondary index.`);
+  }
+  if (!Number.isInteger(page) || page < 1) {
+    throw new SchemaValidationError(
+      `Secondary index page must be a positive integer (got ${String(page)}).`
+    );
+  }
+  return `${secondaryIndexPrefix(database, collection, indexName)}/${keyHash.slice(0, 2)}/${keyHash}_p${page}.json`;
+}
+
+/**
+ * Returns the repository directory prefix for reverse-reference relation shards of a parent collection.
+ */
+export function reverseRelationPrefix(database: string, targetCollection: string): string {
+  const validDb = validateDatabaseName(database);
+  const validCollection = validateCollectionName(targetCollection);
+  return `.gitdb/${DEFAULT_DATABASES_ROOT}/${validDb}/relations/${validCollection}`;
+}
+
+/**
+ * Derives the deterministic SHA-256 sharded reverse-reference file path for a referenced parent ID.
+ */
+export function reverseRelationPath(
+  database: string,
+  targetCollection: string,
+  parentId: string
+): string {
+  assertValidObjectId(parentId, 'parentId');
+  const prefix = reverseRelationPrefix(database, targetCollection);
+  const shard = sha256Hex(parentId).slice(0, 2);
+  return `${prefix}/${shard}/${parentId}.json`;
+}
+
+/**
+ * Derives the bounded overflow page path for high-cardinality reverse-reference fan-out on a parent document.
+ */
+export function reverseRelationOverflowPath(
+  database: string,
+  targetCollection: string,
+  parentId: string,
+  sourceKeyHash: string,
+  page: number
+): string {
+  assertValidObjectId(parentId, 'parentId');
+  if (!/^[0-9a-f]{12,64}$/.test(sourceKeyHash)) {
+    throw new SchemaValidationError(`Invalid reverse-relation source hash "${sourceKeyHash}".`);
+  }
+  if (!Number.isInteger(page) || page < 1) {
+    throw new SchemaValidationError(
+      `Reverse-relation overflow page must be a positive integer (got ${String(page)}).`
+    );
+  }
+  const prefix = reverseRelationPrefix(database, targetCollection);
+  const shard = sha256Hex(parentId).slice(0, 2);
+  return `${prefix}/${shard}/${parentId}_${sourceKeyHash}_p${page}.json`;
+}

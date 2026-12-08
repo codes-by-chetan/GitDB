@@ -1,6 +1,6 @@
 # TASK-095: Write Relations Integration Suite & Upgrade Express Notes Integration
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-028](./US-028-reverse-lookups-and-populate.md)
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Blocked By:** `TASK-093`, `TASK-094`

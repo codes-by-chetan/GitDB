@@ -1,6 +1,6 @@
 # TASK-112: Write Admin UI Loading, Stale-Data & Security Management Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-033](./US-033-admin-ui-loading-ux-and-v1-gate.md)
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Blocked By:** `TASK-109`, `TASK-110`, `TASK-111`

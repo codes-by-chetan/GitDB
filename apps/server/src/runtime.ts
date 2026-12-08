@@ -1,17 +1,21 @@
 import {
   AUTH_FILE_VERSION,
   ConfigurationError,
+  ConflictError,
   createDefaultRepoConfig,
   createDefaultRepoDatabases,
   createDefaultRepoSettings,
   DocumentLRU,
   GitDBEngine,
+  IdempotencyManager,
   InFlightDeduplicator,
   KeyedAsyncLockManager,
   LocalGitSyncCoordinator,
   MemoryPlanner,
   MemoryWatchdog,
+  NotFoundError,
   OperationScheduler,
+  PreconditionFailedError,
   RateLimitTracker,
   redactSensitiveStrings,
   RepoCommitCoordinator,
@@ -21,18 +25,26 @@ import {
   ScopedDocumentCache,
   ServiceUnavailableError,
   StorageModeStateMachine,
+  ValidationError,
   type EngineLifecycleState,
+  type IpAllowRule,
+  type IpRuleScope,
   type LocalGitPreflightReport,
   type LocalGitSyncStatus,
   type MemoryPlanSnapshot,
   type MemoryProfileMode,
   type MemoryWatchdogSnapshot,
+  type NetworkAclMode,
+  type CustomRoleRecord,
   type ProbeEnv,
   type RepoApiKeyRecord,
+  type RepoAuthFile,
   type RepoConfigFile,
   type RepoDatabasesFile,
+  type RepoNetworkSecurityFile,
   type RepoSettingsFile,
   type RepositorySummary,
+  type SchemaGovernanceMode,
   type StorageMode,
   type StorageProvider,
   type StorageTransitionJob,
@@ -60,7 +72,17 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApiKeyService, type CreateApiKeyInput } from './auth/api-keys.js';
 import { parseEncryptionKey } from './auth/crypto.js';
+import { NetworkAclService, parseAndValidateCidr } from './auth/network-acl.js';
+import {
+  RbacEngine,
+  type CreateDbUserInput,
+  type DbUserPublicView,
+  type IssuedDbUserToken,
+  type UpdateDbUserInput,
+  type UpsertCustomRoleInput,
+} from './auth/rbac.js';
 import { AdminAuthService } from './auth/session.js';
+import { randomBytes } from 'node:crypto';
 import { PatStore } from './config/pat-store.js';
 import { RepoHydrator, type HydratedRepositoryState } from './config/repo-hydrator.js';
 
@@ -82,6 +104,7 @@ export interface GitDBRuntimeOptions {
   memoryCapMb?: number | undefined;
   probeEnv?: Partial<ProbeEnv> | undefined;
   enableWatchdog?: boolean | undefined;
+  disableIpAllowlist?: boolean | undefined;
   localGitCloneUrlOverrideForTests?: string | undefined;
   fetchFn?: typeof fetch | undefined;
   onBootstrapTokenGenerated?: ((token: string) => void) | undefined;
@@ -144,6 +167,7 @@ export interface DatabaseSummaryItem {
   name: string;
   createdAt: string | null;
   legacyRootLayout: boolean;
+  schemaMode: SchemaGovernanceMode;
 }
 
 export interface ReadinessSummary {
@@ -164,11 +188,14 @@ export class GitDBServerRuntime {
   public readonly patStore: PatStore;
   public readonly adminAuth: AdminAuthService;
   public readonly apiKeys = new ApiKeyService();
+  public readonly rbac = new RbacEngine();
+  public readonly networkAcl: NetworkAclService;
   public readonly schemas = new SchemaRegistry();
   public readonly locks = new KeyedAsyncLockManager();
   public readonly coordinator = new RepoCommitCoordinator();
   public readonly lru: DocumentLRU;
   public readonly cache: ScopedDocumentCache;
+  public readonly idempotency: IdempotencyManager;
   public readonly dedup = new InFlightDeduplicator();
   public readonly rateTracker = new RateLimitTracker();
   public readonly scheduler: OperationScheduler;
@@ -239,12 +266,25 @@ export class GitDBServerRuntime {
       freshnessPolicy: this.settings.cache.freshnessPolicy,
       ttlMs: this.settings.cache.ttlMs,
     });
+    this.idempotency = new IdempotencyManager({
+      persistFilePath: this.dataDir ? join(this.dataDir, 'idempotency.json') : undefined,
+    });
 
     this.scheduler = new OperationScheduler({
       tracker: this.rateTracker,
       maxConcurrent: this.settings.rateLimit.maxConcurrent,
       writePacingMs: this.settings.rateLimit.writePacingMs,
     });
+    this.networkAcl = new NetworkAclService({
+      bypassDisabledByEnv:
+        options.disableIpAllowlist ?? process.env['GITDB_DISABLE_IP_ALLOWLIST'] === '1',
+    });
+    if (this.networkAcl.isBypassActive()) {
+      this.recordLog(
+        'warn',
+        'SECURITY WARNING: IP allowlist enforcement is bypassed via GITDB_DISABLE_IP_ALLOWLIST=1.'
+      );
+    }
 
     this.enableWatchdog = options.enableWatchdog ?? false;
     this.memoryPlanner = new MemoryPlanner({
@@ -507,9 +547,12 @@ export class GitDBServerRuntime {
     // Apply hydrated auth, secrets, and policies.
     if (hydrated.secrets.sessionSecret) {
       this.adminAuth.setSessionSecret(hydrated.secrets.sessionSecret);
+      this.rbac.setSigningSecret(hydrated.secrets.sessionSecret);
     }
     this.adminAuth.hydrateAuthFile(hydrated.auth);
     this.apiKeys.hydrate(hydrated.auth?.apiKeys ?? []);
+    this.rbac.hydrate(hydrated.auth);
+    this.networkAcl.hydrate(hydrated.networkSecurity);
 
     this.cache.invalidateScope();
     this.cache.setScope(`${hydrated.repository.fullName}:${hydrated.branch}`);
@@ -524,25 +567,7 @@ export class GitDBServerRuntime {
       cache: this.cache,
       maxMetadataBytes: this.metadataIndexBytes,
       onControlPlaneChanges: async (changedPaths) => {
-        const reloaded = await this.hydrator.reloadChangedControlPaths(changedPaths);
-        if (reloaded.reloadedDatabases) {
-          this.databases = this.hydrator.getDatabasesFile();
-          this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
-        }
-        if (reloaded.reloadedSettings) {
-          this.settings = this.hydrator.getSettings();
-          this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
-          this.cache.updatePolicy(this.settings.cache.freshnessPolicy, this.settings.cache.ttlMs);
-          this.scheduler.updateLimits({
-            maxConcurrent: this.settings.rateLimit.maxConcurrent,
-            writePacingMs: this.settings.rateLimit.writePacingMs,
-          });
-        }
-        if (reloaded.reloadedAuth) {
-          const authFile = this.hydrator.getAuthFile();
-          this.adminAuth.hydrateAuthFile(authFile);
-          this.apiKeys.hydrate(authFile?.apiKeys ?? []);
-        }
+        await this.applyControlPlaneReload(changedPaths);
       },
     });
 
@@ -558,8 +583,13 @@ export class GitDBServerRuntime {
       locks: this.locks,
       coordinator: this.coordinator,
       cache: this.cache,
+      idempotency: this.idempotency,
       hooks: {
         dedupeRead: (key, fn, signal) => this.dedup.run(key, () => fn(), signal),
+        getObservedCommitSha: () => this.tracker?.getStats().observedCommitSha,
+        onRemoteHeadChanged: async (_sha, signal) => {
+          await this.tracker?.reconcileWithRemote(signal);
+        },
       },
     });
 
@@ -684,7 +714,7 @@ export class GitDBServerRuntime {
           cache: this.cache,
           maxMetadataBytes: this.metadataIndexBytes,
           onControlPlaneChanges: async (changedPaths) => {
-            await this.hydrator.reloadChangedControlPaths(changedPaths);
+            await this.applyControlPlaneReload(changedPaths);
           },
         });
         this.engine?.setProvider(this.tracker.wrapStorageProvider(githubProvider), githubProvider);
@@ -735,7 +765,7 @@ export class GitDBServerRuntime {
       cache: this.cache,
       maxMetadataBytes: this.metadataIndexBytes,
       onControlPlaneChanges: async (changedPaths) => {
-        await this.hydrator.reloadChangedControlPaths(changedPaths);
+        await this.applyControlPlaneReload(changedPaths);
       },
     });
     this.engine?.setProvider(this.tracker.wrapStorageProvider(localProvider), localProvider);
@@ -775,6 +805,7 @@ export class GitDBServerRuntime {
           const authFile = this.hydrator.getAuthFile();
           this.adminAuth.hydrateAuthFile(authFile);
           this.apiKeys.hydrate(authFile?.apiKeys ?? []);
+          this.rbac.hydrate(authFile);
         }
       },
     });
@@ -954,6 +985,22 @@ export class GitDBServerRuntime {
     return saved;
   }
 
+  private buildNextAuthFile(existing: RepoAuthFile): RepoAuthFile {
+    const dbUsers = this.rbac.exportUsers();
+    const customRoles = this.rbac.exportCustomRoles();
+    const version: 1 | 2 =
+      dbUsers.length > 0 || customRoles.length > 0 || existing.version === 2
+        ? 2
+        : AUTH_FILE_VERSION;
+    return {
+      version,
+      admin: existing.admin,
+      apiKeys: this.apiKeys.exportRecords(),
+      ...(dbUsers.length > 0 ? { dbUsers } : {}),
+      ...(customRoles.length > 0 ? { customRoles } : {}),
+    };
+  }
+
   public async rotateApiKey(
     id: string
   ): Promise<{ record: RepoApiKeyRecord; plaintextKey: string }> {
@@ -962,11 +1009,7 @@ export class GitDBServerRuntime {
       throw new ConfigurationError('Repository auth file is not initialized.');
     }
     const rotated = this.apiKeys.rotateKey(id);
-    await this.hydrator.saveAuthState({
-      version: AUTH_FILE_VERSION,
-      admin: authFile.admin,
-      apiKeys: this.apiKeys.exportRecords(),
-    });
+    await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
     return rotated;
   }
 
@@ -976,11 +1019,7 @@ export class GitDBServerRuntime {
       throw new ConfigurationError('Repository auth file is not initialized.');
     }
     const revoked = this.apiKeys.revokeKey(id);
-    await this.hydrator.saveAuthState({
-      version: AUTH_FILE_VERSION,
-      admin: authFile.admin,
-      apiKeys: this.apiKeys.exportRecords(),
-    });
+    await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
     return revoked;
   }
 
@@ -998,12 +1037,122 @@ export class GitDBServerRuntime {
     schema: Schema,
     database = DEFAULT_DATABASE_NAME
   ): Promise<void> {
+    await this.syncCollectionSchema(collection, schema, database, { strategy: 'update' });
+  }
+
+  public async syncCollectionSchema(
+    collection: string,
+    schema: Schema,
+    database = DEFAULT_DATABASE_NAME,
+    options: {
+      strategy?: 'create-if-missing' | 'update' | undefined;
+      expectedRevision?: string | undefined;
+    } = {}
+  ): Promise<{
+    database: string;
+    collection: string;
+    status: 'created' | 'updated' | 'unchanged';
+    drifted: boolean;
+    revision?: string | undefined;
+    schema: ReturnType<Schema['toSerializableSchema']>;
+  }> {
     if (this.lifecycleState !== 'ready') {
       throw new ServiceUnavailableError('Repository is not hydrated.');
     }
-    await this.hydrator.saveSchema(collection, schema, database);
+    const validDb = validateDatabaseName(database);
+    const validCollection = validateCollectionName(collection);
+    const strategy = options.strategy ?? 'update';
+    const existing = this.schemas.get(validCollection, validDb);
+    const nextSerialized = schema.toSerializableSchema();
+
+    const stableJson = (val: unknown): string => {
+      const sort = (node: unknown): unknown => {
+        if (Array.isArray(node)) return node.map(sort);
+        if (typeof node === 'object' && node !== null) {
+          const obj: Record<string, unknown> = {};
+          for (const k of Object.keys(node).sort()) {
+            const prop = (node as Record<string, unknown>)[k];
+            if (prop !== undefined) obj[k] = sort(prop);
+          }
+          return obj;
+        }
+        return node;
+      };
+      return JSON.stringify(sort(val));
+    };
+
+    if (existing) {
+      const existingSerialized = existing.toSerializableSchema();
+      const identical = stableJson(existingSerialized) === stableJson(nextSerialized);
+      if (options.expectedRevision !== undefined) {
+        const currentRev = this.hydrator.getSchemaRevision(validCollection, validDb);
+        if (!currentRev || currentRev !== options.expectedRevision) {
+          throw new PreconditionFailedError('Schema revision does not match If-Match.', {
+            expectedRevision: options.expectedRevision,
+            currentRevision: currentRev,
+          });
+        }
+      }
+      if (identical || strategy === 'create-if-missing') {
+        return {
+          database: validDb,
+          collection: validCollection,
+          status: 'unchanged',
+          drifted: !identical,
+          revision: this.hydrator.getSchemaRevision(validCollection, validDb),
+          schema: existingSerialized,
+        };
+      }
+    }
+
+    const nextUnique = schema.getUniqueIndexes();
+    if (
+      nextUnique.length > 0 &&
+      this.engine &&
+      (!existing || stableJson(existing.getUniqueIndexes()) !== stableJson(nextUnique))
+    ) {
+      await this.engine.checkUniqueDuplicates(validCollection, schema, {
+        database: validDb,
+        throwOnDuplicates: true,
+      });
+    }
+
+    const saved = await this.hydrator.saveSchema(
+      validCollection,
+      schema,
+      validDb,
+      options.expectedRevision
+    );
     this.databases = this.hydrator.getDatabasesFile();
     this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+    return {
+      database: validDb,
+      collection: validCollection,
+      status: existing ? 'updated' : 'created',
+      drifted: false,
+      revision: saved.revision,
+      schema: nextSerialized,
+    };
+  }
+
+  public async rebuildCollectionIndexes(
+    collection: string,
+    options: {
+      database?: string | undefined;
+      dryRun?: boolean | undefined;
+      signal?: AbortSignal | undefined;
+    } = {}
+  ): Promise<Awaited<ReturnType<GitDBEngine['rebuildUniqueIndexes']>>> {
+    if (this.lifecycleState !== 'ready' || !this.engine) {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const validDb = validateDatabaseName(options.database ?? DEFAULT_DATABASE_NAME);
+    const validCollection = validateCollectionName(collection);
+    return this.engine.rebuildUniqueIndexes(validCollection, {
+      database: validDb,
+      dryRun: options.dryRun,
+      signal: options.signal,
+    });
   }
 
   public async listDatabasesSummary(signal?: AbortSignal): Promise<DatabaseSummaryItem[]> {
@@ -1048,30 +1197,55 @@ export class GitDBServerRuntime {
           createdAt: meta?.createdAt ?? null,
           legacyRootLayout:
             name === DEFAULT_DATABASE_NAME ? (meta?.legacyRootLayout ?? true) : false,
+          schemaMode: meta?.schemaMode ?? this.settings.limits.schemaMode ?? 'flex',
         };
       });
   }
 
-  public async createDatabase(name: string): Promise<DatabaseSummaryItem> {
+  public async createDatabase(
+    name: string,
+    schemaMode?: SchemaGovernanceMode
+  ): Promise<DatabaseSummaryItem> {
     if (this.lifecycleState !== 'ready') {
       throw new ServiceUnavailableError('Repository is not hydrated.');
     }
     const validDb = validateDatabaseName(name);
     const existing = this.databases.databases[validDb];
-    if (existing) {
+    if (existing && schemaMode === undefined) {
       return {
         name: validDb,
         createdAt: existing.createdAt,
         legacyRootLayout: Boolean(existing.legacyRootLayout),
+        schemaMode: existing.schemaMode ?? this.settings.limits.schemaMode ?? 'flex',
       };
     }
-    this.databases = await this.hydrator.ensureDatabaseRegistered(validDb);
+    this.databases = await this.hydrator.ensureDatabaseRegistered(validDb, schemaMode);
     this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
     const created = this.databases.databases[validDb]!;
     return {
       name: validDb,
       createdAt: created.createdAt,
       legacyRootLayout: Boolean(created.legacyRootLayout),
+      schemaMode: created.schemaMode ?? this.settings.limits.schemaMode ?? 'flex',
+    };
+  }
+
+  public async updateDatabaseSchemaMode(
+    name: string,
+    schemaMode: SchemaGovernanceMode
+  ): Promise<DatabaseSummaryItem> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const validDb = validateDatabaseName(name);
+    this.databases = await this.hydrator.ensureDatabaseRegistered(validDb, schemaMode);
+    this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+    const entry = this.databases.databases[validDb]!;
+    return {
+      name: validDb,
+      createdAt: entry.createdAt,
+      legacyRootLayout: Boolean(entry.legacyRootLayout),
+      schemaMode: entry.schemaMode ?? this.settings.limits.schemaMode ?? 'flex',
     };
   }
 
@@ -1102,6 +1276,210 @@ export class GitDBServerRuntime {
     return { deleted: true, name: validDb };
   }
 
+  private async applyControlPlaneReload(changedPaths: readonly string[]): Promise<void> {
+    const reloaded = await this.hydrator.reloadChangedControlPaths(changedPaths);
+    if (reloaded.reloadedDatabases) {
+      this.databases = this.hydrator.getDatabasesFile();
+      this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+    }
+    if (reloaded.reloadedSettings) {
+      this.settings = this.hydrator.getSettings();
+      this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+      this.cache.updatePolicy(this.settings.cache.freshnessPolicy, this.settings.cache.ttlMs);
+      this.scheduler.updateLimits({
+        maxConcurrent: this.settings.rateLimit.maxConcurrent,
+        writePacingMs: this.settings.rateLimit.writePacingMs,
+      });
+    }
+    if (reloaded.reloadedNetworkSecurity) {
+      this.networkAcl.hydrate(this.hydrator.getNetworkSecurityFile());
+    }
+    if (reloaded.reloadedAuth) {
+      const authFile = this.hydrator.getAuthFile();
+      this.adminAuth.hydrateAuthFile(authFile);
+      this.apiKeys.hydrate(authFile?.apiKeys ?? []);
+      this.rbac.hydrate(authFile);
+    }
+  }
+
+  public getNetworkSecurityPolicy(): RepoNetworkSecurityFile {
+    return this.networkAcl.getPolicy();
+  }
+
+  private assertNoSelfLockout(
+    candidatePolicy: RepoNetworkSecurityFile,
+    callerIp: string,
+    confirmSelfLockout?: boolean
+  ): void {
+    if (confirmSelfLockout) return;
+    const check = this.networkAcl.evaluatePolicyAgainstIp(candidatePolicy, callerIp, 'admin-ui');
+    if (!check.allowed) {
+      throw new ConflictError(
+        `SELF_LOCKOUT_PREVENTED: This network ACL change would immediately block your active Admin IP (${callerIp}). Pass confirmSelfLockout: true to apply anyway.`,
+        {
+          code: 'SELF_LOCKOUT_PREVENTED',
+          callerIp,
+        }
+      );
+    }
+  }
+
+  public async addNetworkRule(input: {
+    cidr: string;
+    comment?: string | undefined;
+    scope?: IpRuleScope | undefined;
+    enabled?: boolean | undefined;
+    expiresAt?: string | undefined;
+  }): Promise<RepoNetworkSecurityFile> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const parsed = parseAndValidateCidr(input.cidr);
+    const scope: IpRuleScope = input.scope ?? 'all';
+    if (scope !== 'all' && scope !== 'data-api' && scope !== 'admin-ui') {
+      throw new ValidationError('Rule scope must be "all", "data-api", or "admin-ui".');
+    }
+    if (input.expiresAt !== undefined && Number.isNaN(Date.parse(input.expiresAt))) {
+      throw new ValidationError('Rule expiresAt must be a valid ISO-8601 timestamp.');
+    }
+
+    const current = this.networkAcl.getPolicy();
+    const newRule: IpAllowRule = {
+      id: `ip_${randomBytes(6).toString('hex')}`,
+      cidr: parsed.normalizedCidr,
+      ...(input.comment?.trim() ? { comment: input.comment.trim() } : {}),
+      scope,
+      enabled: input.enabled ?? true,
+      ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt).toISOString() } : {}),
+      createdAt: new Date().toISOString(),
+    };
+    const nextPolicy: RepoNetworkSecurityFile = {
+      ...current,
+      rules: [...current.rules, newRule],
+    };
+    const saved = await this.hydrator.saveNetworkSecurity(nextPolicy);
+    return this.networkAcl.hydrate(saved);
+  }
+
+  public async updateNetworkRule(
+    ruleId: string,
+    updates: {
+      cidr?: string | undefined;
+      comment?: string | null | undefined;
+      scope?: IpRuleScope | undefined;
+      enabled?: boolean | undefined;
+      expiresAt?: string | null | undefined;
+      confirmSelfLockout?: boolean | undefined;
+    },
+    callerIp: string
+  ): Promise<RepoNetworkSecurityFile> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const current = this.networkAcl.getPolicy();
+    const idx = current.rules.findIndex((r) => r.id === ruleId);
+    if (idx < 0) {
+      throw new NotFoundError(`Network ACL rule "${ruleId}" was not found.`);
+    }
+    const existing = current.rules[idx]!;
+    const nextCidr =
+      updates.cidr !== undefined
+        ? parseAndValidateCidr(updates.cidr).normalizedCidr
+        : existing.cidr;
+    const nextScope = updates.scope ?? existing.scope;
+    if (nextScope !== 'all' && nextScope !== 'data-api' && nextScope !== 'admin-ui') {
+      throw new ValidationError('Rule scope must be "all", "data-api", or "admin-ui".');
+    }
+    if (
+      updates.expiresAt !== undefined &&
+      updates.expiresAt !== null &&
+      Number.isNaN(Date.parse(updates.expiresAt))
+    ) {
+      throw new ValidationError('Rule expiresAt must be a valid ISO-8601 timestamp.');
+    }
+
+    const nextComment =
+      updates.comment === null
+        ? undefined
+        : updates.comment !== undefined
+          ? updates.comment.trim() || undefined
+          : existing.comment;
+    const nextExpiresAt =
+      updates.expiresAt === null
+        ? undefined
+        : updates.expiresAt !== undefined
+          ? new Date(updates.expiresAt).toISOString()
+          : existing.expiresAt;
+
+    const updatedRule: IpAllowRule = {
+      ...existing,
+      cidr: nextCidr,
+      scope: nextScope,
+      enabled: updates.enabled ?? existing.enabled,
+      ...(nextComment !== undefined ? { comment: nextComment } : {}),
+      ...(nextExpiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
+    };
+    const nextRules = [...current.rules];
+    nextRules[idx] = updatedRule;
+
+    const nextPolicy: RepoNetworkSecurityFile = { ...current, rules: nextRules };
+    this.assertNoSelfLockout(nextPolicy, callerIp, updates.confirmSelfLockout);
+    const saved = await this.hydrator.saveNetworkSecurity(nextPolicy);
+    return this.networkAcl.hydrate(saved);
+  }
+
+  public async deleteNetworkRule(
+    ruleId: string,
+    callerIp: string,
+    confirmSelfLockout = false
+  ): Promise<RepoNetworkSecurityFile> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const current = this.networkAcl.getPolicy();
+    if (!current.rules.some((r) => r.id === ruleId)) {
+      throw new NotFoundError(`Network ACL rule "${ruleId}" was not found.`);
+    }
+    const nextPolicy: RepoNetworkSecurityFile = {
+      ...current,
+      rules: current.rules.filter((r) => r.id !== ruleId),
+    };
+    this.assertNoSelfLockout(nextPolicy, callerIp, confirmSelfLockout);
+    const saved = await this.hydrator.saveNetworkSecurity(nextPolicy);
+    return this.networkAcl.hydrate(saved);
+  }
+
+  public async updateNetworkSettings(
+    updates: {
+      mode?: NetworkAclMode | undefined;
+      trustedProxyCidrs?: readonly string[] | undefined;
+      confirmSelfLockout?: boolean | undefined;
+    },
+    callerIp: string
+  ): Promise<RepoNetworkSecurityFile> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const current = this.networkAcl.getPolicy();
+    const nextMode = updates.mode ?? current.mode;
+    if (nextMode !== 'allow-all' && nextMode !== 'allowlist') {
+      throw new ValidationError('Network ACL mode must be "allow-all" or "allowlist".');
+    }
+    const nextProxies =
+      updates.trustedProxyCidrs !== undefined
+        ? updates.trustedProxyCidrs.map((c) => parseAndValidateCidr(c).normalizedCidr)
+        : current.trustedProxyCidrs;
+
+    const nextPolicy: RepoNetworkSecurityFile = {
+      ...current,
+      mode: nextMode,
+      trustedProxyCidrs: nextProxies,
+    };
+    this.assertNoSelfLockout(nextPolicy, callerIp, updates.confirmSelfLockout);
+    const saved = await this.hydrator.saveNetworkSecurity(nextPolicy);
+    return this.networkAcl.hydrate(saved);
+  }
+
   public async createApiKey(
     input: CreateApiKeyInput
   ): Promise<{ record: RepoApiKeyRecord; plaintextKey: string }> {
@@ -1112,13 +1490,115 @@ export class GitDBServerRuntime {
       );
     }
     const created = this.apiKeys.createKey(input);
-    const updatedAuth = {
-      version: AUTH_FILE_VERSION,
-      admin: authFile.admin,
-      apiKeys: this.apiKeys.exportRecords(),
-    };
-    await this.hydrator.saveAuthState(updatedAuth);
+    await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
     return created;
+  }
+
+  public listDbUsers(authDatabase?: string): DbUserPublicView[] {
+    return this.rbac.listUsersPublic(authDatabase);
+  }
+
+  public async createDbUser(input: CreateDbUserInput): Promise<DbUserPublicView> {
+    const authFile = this.hydrator.getAuthFile();
+    if (!authFile) {
+      throw new ConfigurationError(
+        'Cannot persist database users until .gitdb/auth.json is initialized on a private repository.'
+      );
+    }
+    const created = await this.rbac.createUser(input);
+    try {
+      await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
+    } catch (err) {
+      this.rbac.hydrate(this.hydrator.getAuthFile());
+      throw err;
+    }
+    return created;
+  }
+
+  public async updateDbUser(idOrName: string, input: UpdateDbUserInput): Promise<DbUserPublicView> {
+    const authFile = this.hydrator.getAuthFile();
+    if (!authFile) {
+      throw new ConfigurationError('Repository auth file is not initialized.');
+    }
+    const updated = await this.rbac.updateUser(idOrName, input);
+    try {
+      await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
+    } catch (err) {
+      this.rbac.hydrate(this.hydrator.getAuthFile());
+      throw err;
+    }
+    return updated;
+  }
+
+  public async deleteDbUser(idOrName: string): Promise<DbUserPublicView> {
+    const authFile = this.hydrator.getAuthFile();
+    if (!authFile) {
+      throw new ConfigurationError('Repository auth file is not initialized.');
+    }
+    const deleted = this.rbac.deleteUser(idOrName);
+    try {
+      await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
+    } catch (err) {
+      this.rbac.hydrate(this.hydrator.getAuthFile());
+      throw err;
+    }
+    return deleted;
+  }
+
+  public listDbRoles(): ReturnType<RbacEngine['listRoles']> {
+    return this.rbac.listRoles();
+  }
+
+  public async upsertCustomRole(
+    input: UpsertCustomRoleInput,
+    mode: 'create' | 'upsert' = 'upsert'
+  ): Promise<CustomRoleRecord> {
+    const authFile = this.hydrator.getAuthFile();
+    if (!authFile) {
+      throw new ConfigurationError(
+        'Cannot persist custom roles until .gitdb/auth.json is initialized on a private repository.'
+      );
+    }
+    const savedRole = this.rbac.upsertCustomRole(input, mode);
+    try {
+      await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
+    } catch (err) {
+      this.rbac.hydrate(this.hydrator.getAuthFile());
+      throw err;
+    }
+    return savedRole;
+  }
+
+  public async deleteCustomRole(db: string, role: string): Promise<CustomRoleRecord> {
+    const authFile = this.hydrator.getAuthFile();
+    if (!authFile) {
+      throw new ConfigurationError('Repository auth file is not initialized.');
+    }
+    const deleted = this.rbac.deleteCustomRole(db, role);
+    try {
+      await this.hydrator.saveAuthState(this.buildNextAuthFile(authFile));
+    } catch (err) {
+      this.rbac.hydrate(this.hydrator.getAuthFile());
+      throw err;
+    }
+    return deleted;
+  }
+
+  public async issueDbUserToken(options: {
+    username: string;
+    password: string;
+    authDatabase?: string | undefined;
+    expiresInSeconds?: number | undefined;
+  }): Promise<IssuedDbUserToken> {
+    if (this.lifecycleState !== 'ready') {
+      throw new ServiceUnavailableError('Repository is not hydrated.');
+    }
+    const user = await this.rbac.authenticatePassword(
+      options.username,
+      options.password,
+      options.authDatabase
+    );
+    return this.rbac.issueUserToken(user, options.expiresInSeconds);
   }
 
   public async listCollectionsSummary(

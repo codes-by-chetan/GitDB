@@ -1,6 +1,6 @@
 # TASK-101: Add `DocumentInstance` Wrapper (`new Model()`, `.save()`)
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-030](./US-030-mongoose-client-sdk-parity.md)
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Blocked By:** `TASK-100`

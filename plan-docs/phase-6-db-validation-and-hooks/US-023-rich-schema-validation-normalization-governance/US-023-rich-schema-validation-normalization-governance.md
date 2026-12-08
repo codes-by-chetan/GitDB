@@ -1,6 +1,6 @@
 # US-023: Rich Schema Validators, Normalization, Immutability & Governance
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 6 — DB-Level Validation v2, Normalization & Model Lifecycle Hooks
 - **Priority:** High (Wave 9 — Track B)
 - **Blocked By:** `US-020`
@@ -35,6 +35,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-076` | Extend `@gitdb/schema` to Schema v2 validators, formats, normalization & rules | Pending | `packages/schema/src/schema.ts`, `validator.ts`, `tests/` | [TASK-076](./TASK-076-schema-v2-validators-and-rules.md) |
-| `TASK-077` | Wire pre-validation normalization and `immutable` enforcement in Core & Client | Pending | `packages/schema/src/validator.ts`, `packages/core/src/engine.ts` | [TASK-077](./TASK-077-normalization-and-immutable-fields.md) |
-| `TASK-078` | Implement `schemaMode: 'flex' | 'strict'` governance & compliance audit endpoint | Pending | `packages/core/src/storage/repo-files.ts`, `apps/server/src/routes/` | [TASK-078](./TASK-078-schema-governance-and-compliance-audit.md) |
+| `TASK-076` | Extend `@gitdb/schema` to Schema v2 validators, formats, normalization & rules | Done | `packages/schema/src/schema.ts`, `validator.ts`, `tests/` | [TASK-076](./TASK-076-schema-v2-validators-and-rules.md) |
+| `TASK-077` | Wire pre-validation normalization and `immutable` enforcement in Core & Client | Done | `packages/schema/src/validator.ts`, `packages/core/src/engine.ts` | [TASK-077](./TASK-077-normalization-and-immutable-fields.md) |
+| `TASK-078` | Implement `schemaMode: 'flex' | 'strict'` governance & compliance audit endpoint | Done | `packages/core/src/storage/repo-files.ts`, `apps/server/src/routes/` | [TASK-078](./TASK-078-schema-governance-and-compliance-audit.md) |

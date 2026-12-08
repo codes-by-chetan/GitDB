@@ -1,6 +1,6 @@
 # TASK-089: Add `ref` & `onDelete` Relation Declarations in `@gitdb/schema`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-027](./US-027-schema-refs-and-referential-integrity.md)
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Blocked By:** `US-023`

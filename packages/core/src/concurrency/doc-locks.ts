@@ -24,8 +24,25 @@ export function uniqueLockKey(
   return `uniq:${database}:${collection}:${indexName}:${keyHash}`;
 }
 
+export function secondaryLockKey(
+  database: string,
+  collection: string,
+  indexName: string,
+  keyHash: string
+): string {
+  return `sec:${database}:${collection}:${indexName}:${keyHash}`;
+}
+
 export function schemaLockKey(database: string, collection: string): string {
   return `schema:${database}:${collection}`;
+}
+
+export function relationLockKey(
+  database: string,
+  targetCollection: string,
+  parentId: string
+): string {
+  return `rel:${database}:${targetCollection}:${parentId}`;
 }
 
 /**

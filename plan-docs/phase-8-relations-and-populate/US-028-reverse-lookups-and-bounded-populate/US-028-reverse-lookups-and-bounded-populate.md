@@ -1,6 +1,6 @@
 # US-028: Indexed Child Lookups (`findByRef`) & Single-Hop `.populate()`
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Priority:** High (Wave 12 — Track A)
 - **Blocked By:** `US-027`
@@ -34,6 +34,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-093` | Implement `findByRef` reverse-reference child listing endpoint & SDK method | Pending | `packages/core/src/engine.ts`, `apps/server/src/routes/documents.ts`, `packages/client/src/` | [TASK-093](./TASK-093-reverse-lookup-endpoint-and-sdk.md) |
-| `TASK-094` | Implement deduplicated bounded `.populate()` in engine, server & SDK | Pending | `packages/core/src/relations/populate.ts`, `apps/server/`, `packages/client/` | [TASK-094](./TASK-094-bounded-populate-hydration.md) |
-| `TASK-095` | Write relation integration tests & upgrade Express Notes with `ref` + `populate` | Pending | `examples/express/`, `tests/integration/relations.test.ts` | [TASK-095](./TASK-095-relations-tests-and-express-upgrade.md) |
+| `TASK-093` | Implement `findByRef` reverse-reference child listing endpoint & SDK method | Done | `packages/core/src/engine.ts`, `apps/server/src/routes/documents.ts`, `packages/client/src/` | [TASK-093](./TASK-093-reverse-lookup-endpoint-and-sdk.md) |
+| `TASK-094` | Implement deduplicated bounded `.populate()` in engine, server & SDK | Done | `packages/core/src/relations/populate.ts`, `apps/server/`, `packages/client/` | [TASK-094](./TASK-094-bounded-populate-hydration.md) |
+| `TASK-095` | Write relation integration tests & upgrade Express Notes with `ref` + `populate` | Done | `examples/express/`, `tests/integration/relations.test.ts` | [TASK-095](./TASK-095-relations-tests-and-express-upgrade.md) |

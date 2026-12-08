@@ -1,6 +1,6 @@
 # US-027: Schema References (`ref`), Existence Checks & Atomic `onDelete`
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Priority:** High (Wave 11 — Track B)
 - **Blocked By:** `US-022`, `US-023`, `US-026`
@@ -36,7 +36,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-089` | Add `ref` and `onDelete` relation declarations in `@gitdb/schema` | Pending | `packages/schema/src/schema.ts`, `validator.ts` | [TASK-089](./TASK-089-schema-ref-declarations.md) |
-| `TASK-090` | Implement deterministic reverse-reference index layout in `.gitdb/` | Pending | `packages/core/src/relations/`, `packages/schema/src/paths.ts` | [TASK-090](./TASK-090-reverse-reference-index.md) |
-| `TASK-091` | Enforce write-time `ref` existence & ordered parent/child locks | Pending | `packages/core/src/engine.ts`, `packages/core/src/errors/` | [TASK-091](./TASK-091-write-time-ref-validation.md) |
-| `TASK-092` | Enforce atomic delete-time `restrict`, `cascade`, and `setNull` integrity | Pending | `packages/core/src/relations/`, `packages/core/src/engine.ts`, `apps/server/` | [TASK-092](./TASK-092-atomic-ondelete-referential-integrity.md) |
+| `TASK-089` | Add `ref` and `onDelete` relation declarations in `@gitdb/schema` | Done | `packages/schema/src/schema.ts`, `validator.ts` | [TASK-089](./TASK-089-schema-ref-declarations.md) |
+| `TASK-090` | Implement deterministic reverse-reference index layout in `.gitdb/` | Done | `packages/core/src/relations/`, `packages/schema/src/paths.ts` | [TASK-090](./TASK-090-reverse-reference-index.md) |
+| `TASK-091` | Enforce write-time `ref` existence & ordered parent/child locks | Done | `packages/core/src/engine.ts`, `packages/core/src/errors/` | [TASK-091](./TASK-091-write-time-ref-validation.md) |
+| `TASK-092` | Enforce atomic delete-time `restrict`, `cascade`, and `setNull` integrity | Done | `packages/core/src/relations/`, `packages/core/src/engine.ts`, `apps/server/` | [TASK-092](./TASK-092-atomic-ondelete-referential-integrity.md) |

@@ -1,6 +1,6 @@
 # TASK-090: Implement Deterministic Reverse-Reference Index Layout
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-027](./US-027-schema-refs-and-referential-integrity.md)
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Blocked By:** `TASK-089`

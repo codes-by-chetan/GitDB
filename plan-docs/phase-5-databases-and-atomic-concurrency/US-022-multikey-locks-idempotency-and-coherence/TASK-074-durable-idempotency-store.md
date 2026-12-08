@@ -1,6 +1,6 @@
 # TASK-074: Implement Bounded Persistent Idempotency & Reconciliation
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-022](./US-022-multikey-locks-idempotency-and-coherence.md)
 - **Phase:** Phase 5 — Logical Databases, Atomic Multi-File Commits & Durable Concurrency
 - **Blocked By:** `US-021`

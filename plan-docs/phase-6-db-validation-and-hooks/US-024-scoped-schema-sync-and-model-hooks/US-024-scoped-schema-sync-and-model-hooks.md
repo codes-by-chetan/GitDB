@@ -1,6 +1,6 @@
 # US-024: Scoped Schema Sync (`schemas:write`) & Model `pre`/`post` Hooks
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 6 — DB-Level Validation v2, Normalization & Model Lifecycle Hooks
 - **Priority:** High (Wave 10 — Track A)
 - **Blocked By:** `US-020`, `US-023`
@@ -35,6 +35,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-079` | Add `schemas:write` scope, Data API schema sync endpoint & `db.syncSchemas()` | Pending | `apps/server/src/auth/api-keys.ts`, `routes/collections.ts`, `packages/client/src/` | [TASK-079](./TASK-079-scoped-schema-sync-api-and-sdk.md) |
-| `TASK-080` | Implement Mongoose-style `schema.pre()` & `schema.post()` lifecycle hooks | Pending | `packages/schema/src/schema.ts`, `packages/client/src/model.ts` | [TASK-080](./TASK-080-schema-pre-post-lifecycle-hooks.md) |
-| `TASK-081` | Write tests for `schemas:write` auth boundaries, schema drift, and hooks | Pending | `packages/schema/tests/`, `packages/client/tests/`, `apps/server/tests/` | [TASK-081](./TASK-081-schema-sync-and-hooks-tests.md) |
+| `TASK-079` | Add `schemas:write` scope, Data API schema sync endpoint & `db.syncSchemas()` | Done | `apps/server/src/auth/api-keys.ts`, `routes/collections.ts`, `packages/client/src/` | [TASK-079](./TASK-079-scoped-schema-sync-api-and-sdk.md) |
+| `TASK-080` | Implement Mongoose-style `schema.pre()` & `schema.post()` lifecycle hooks | Done | `packages/schema/src/schema.ts`, `packages/client/src/model.ts` | [TASK-080](./TASK-080-schema-pre-post-lifecycle-hooks.md) |
+| `TASK-081` | Write tests for `schemas:write` auth boundaries, schema drift, and hooks | Done | `packages/schema/tests/`, `packages/client/tests/`, `apps/server/tests/` | [TASK-081](./TASK-081-schema-sync-and-hooks-tests.md) |

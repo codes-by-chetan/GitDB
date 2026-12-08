@@ -1,5 +1,12 @@
 import type { FastifyInstance } from 'fastify';
-import { ConfigurationError, ConflictError, NotFoundError, ValidationError } from '@gitdb/core';
+import {
+  ConfigurationError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  type FieldProjectionInput,
+  type PopulateInput,
+} from '@gitdb/core';
 import {
   DEFAULT_DATABASE_NAME,
   sanitizePayload,
@@ -40,9 +47,27 @@ export function registerAdminCollectionAndKeyRoutes(
     runtime.requireEngine();
     const body = assertObjectBody(req.body);
     const name = validateDatabaseName(body['name']);
-    const database = await runtime.createDatabase(name);
+    const rawMode = body['schemaMode'];
+    if (rawMode !== undefined && rawMode !== 'flex' && rawMode !== 'strict') {
+      throw new ValidationError('schemaMode must be either "flex" or "strict".');
+    }
+    const database = await runtime.createDatabase(name, rawMode);
     runtime.recordLog('info', `Registered database "${name}"`);
     return reply.status(201).send({ database });
+  });
+
+  app.patch<{ Params: { db: string } }>('/admin/databases/:db', async (req) => {
+    authenticateAdminRequest(req, runtime.adminAuth, true);
+    runtime.requireEngine();
+    const name = validateDatabaseName(req.params.db);
+    const body = assertObjectBody(req.body);
+    const rawMode = body['schemaMode'];
+    if (rawMode !== 'flex' && rawMode !== 'strict') {
+      throw new ValidationError('schemaMode must be either "flex" or "strict".');
+    }
+    const database = await runtime.updateDatabaseSchemaMode(name, rawMode);
+    runtime.recordLog('info', `Updated schemaMode for database "${name}" to "${rawMode}"`);
+    return { database };
   });
 
   app.delete<{ Params: { db: string } }>('/admin/databases/:db', async (req) => {
@@ -290,6 +315,95 @@ export function registerAdminCollectionAndKeyRoutes(
           _id: req.params.id,
           ...(res.commitSha ? { commitSha: res.commitSha } : {}),
         };
+      }
+    );
+
+    app.post<{ Params: { db?: string; collection: string } }>(
+      `${basePrefix}/collections/:collection/find`,
+      async (req) => {
+        authenticateAdminRequest(req, runtime.adminAuth, true);
+        const engine = runtime.requireEngine();
+        const database = resolveDb(req.params);
+        const collection = validateCollectionName(req.params.collection);
+        const limits = runtime.getSettings().limits;
+        const body = req.body ? assertObjectBody(req.body) : {};
+
+        let limit: number | undefined;
+        if (body['limit'] !== undefined) {
+          const parsed = Number(body['limit']);
+          if (!Number.isInteger(parsed) || parsed < 1 || parsed > limits.maxListLimit) {
+            throw new ValidationError(
+              `Field "limit" must be an integer between 1 and ${limits.maxListLimit}.`
+            );
+          }
+          limit = parsed;
+        }
+
+        let skip: number | undefined;
+        if (body['skip'] !== undefined) {
+          const parsed = Number(body['skip']);
+          if (!Number.isInteger(parsed) || parsed < 0) {
+            throw new ValidationError('Field "skip" must be a non-negative integer.');
+          }
+          skip = parsed;
+        }
+
+        return engine.findDocuments(collection, {
+          database,
+          filter: body['filter'] ?? {},
+          projection: (body['projection'] ?? body['select']) as FieldProjectionInput | undefined,
+          sort: body['sort'],
+          limit,
+          skip,
+          cursor: typeof body['cursor'] === 'string' ? body['cursor'] : undefined,
+          populate: body['populate'] as PopulateInput | undefined,
+          bypassCache: true,
+        });
+      }
+    );
+
+    app.post<{ Params: { db?: string; collection: string } }>(
+      `${basePrefix}/collections/:collection/validate`,
+      async (req) => {
+        authenticateAdminRequest(req, runtime.adminAuth, true);
+        const engine = runtime.requireEngine();
+        const database = resolveDb(req.params);
+        const collection = validateCollectionName(req.params.collection);
+        const rawBody = req.body ? assertObjectBody(req.body) : {};
+        const cursor = typeof rawBody['cursor'] === 'string' ? rawBody['cursor'] : undefined;
+        const maxDocuments =
+          typeof rawBody['maxDocuments'] === 'number' ? rawBody['maxDocuments'] : undefined;
+
+        return engine.auditCollectionSchema(collection, {
+          database,
+          cursor,
+          maxDocuments,
+        });
+      }
+    );
+
+    app.post<{ Params: { db?: string; collection: string }; Querystring: { dryRun?: string } }>(
+      `${basePrefix}/collections/:collection/indexes/rebuild`,
+      async (req) => {
+        authenticateAdminRequest(req, runtime.adminAuth, true);
+        runtime.requireEngine();
+        const database = resolveDb(req.params);
+        const collection = validateCollectionName(req.params.collection);
+        const rawBody = req.body ? assertObjectBody(req.body) : {};
+        const bodyDryRun = rawBody['dryRun'] === true;
+        const dryRun = req.query.dryRun === 'true' || req.query.dryRun === '1' || bodyDryRun;
+
+        const res = await runtime.rebuildCollectionIndexes(collection, {
+          database,
+          dryRun,
+        });
+        if (!dryRun && res.rebuilt) {
+          runtime.recordLog(
+            'info',
+            `Rebuilt unique indexes on ${database}.${collection} (added ${res.missingMarkers.length}, removed ${res.staleMarkers.length})`
+          );
+        }
+        return res;
       }
     );
   };

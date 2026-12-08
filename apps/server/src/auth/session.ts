@@ -202,9 +202,11 @@ export class AdminAuthService {
     this.sessionVersion++;
 
     return {
-      version: AUTH_FILE_VERSION,
+      version: existingAuth?.version ?? AUTH_FILE_VERSION,
       admin: updatedAdmin,
       apiKeys: existingAuth?.apiKeys ?? [],
+      ...(existingAuth?.dbUsers ? { dbUsers: existingAuth.dbUsers } : {}),
+      ...(existingAuth?.customRoles ? { customRoles: existingAuth.customRoles } : {}),
     };
   }
 

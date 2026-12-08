@@ -1,6 +1,6 @@
 # US-033: Admin Studio Loading UX, Management Panels & Pre-V1 Gate
 
-- **Status:** In Progress
+- **Status:** Done
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Priority:** Critical (Wave 13 — Track B — Pre-V1 Release Gate)
 - **Blocked By:** `US-026`, `US-028`, `US-030`, `US-031`, `US-032`
@@ -36,7 +36,7 @@
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
 | `TASK-109` | Eliminate stale renders & add loading spinners/skeletons across all Admin pages | Done | `apps/admin/src/components/`, `apps/admin/src/pages/*`, `styles.css` | [TASK-109](./TASK-109-admin-ui-loading-spinners-and-stale-fix.md) |
-| `TASK-110` | Upgrade Admin Explorer to Databases, Schemas v2, Indexes & Relations Studio | Pending | `apps/admin/src/pages/CollectionsPage.tsx`, `apps/admin/src/api/` | [TASK-110](./TASK-110-admin-databases-indexes-relations-ui.md) |
-| `TASK-111` | Build Admin Security Access Center UI (DB Users, Roles & IP Allowlist) | Pending | `apps/admin/src/pages/SecurityUsersPage.tsx`, `NetworkAccessPage.tsx` | [TASK-111](./TASK-111-admin-security-users-and-ip-ui.md) |
-| `TASK-112` | Write Admin UI loading/stale-data & security management tests | Pending | `apps/admin/tests/`, `tests/` | [TASK-112](./TASK-112-admin-ui-loading-and-security-tests.md) |
-| `TASK-113` | Execute Pre-V1 Local-Soak & Final V1 Release Acceptance Gate | Pending | `tests/`, `docs/OPERATIONS.md`, `docs/GITDB_PROJECT_SPECIFICATION.md` | [TASK-113](./TASK-113-pre-v1-local-soak-and-release-gate.md) |
+| `TASK-110` | Upgrade Admin Explorer to Databases, Schemas v2, Indexes & Relations Studio | Done | `apps/admin/src/pages/CollectionsPage.tsx`, `apps/admin/src/api/` | [TASK-110](./TASK-110-admin-databases-indexes-relations-ui.md) |
+| `TASK-111` | Build Admin Security Access Center UI (DB Users, Roles & IP Allowlist) | Done | `apps/admin/src/pages/SecurityUsersPage.tsx`, `NetworkAccessPage.tsx` | [TASK-111](./TASK-111-admin-security-users-and-ip-ui.md) |
+| `TASK-112` | Write Admin UI loading/stale-data & security management tests | Done | `apps/admin/tests/`, `tests/` | [TASK-112](./TASK-112-admin-ui-loading-and-security-tests.md) |
+| `TASK-113` | Execute Pre-V1 Local-Soak & Final V1 Release Acceptance Gate | Done | `tests/`, `docs/OPERATIONS.md`, `docs/GITDB_PROJECT_SPECIFICATION.md` | [TASK-113](./TASK-113-pre-v1-local-soak-and-release-gate.md) |

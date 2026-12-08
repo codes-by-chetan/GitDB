@@ -1,6 +1,6 @@
 # TASK-103: Implement DB Users, Built-in/Custom Roles & Evaluator
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-031](./US-031-database-users-and-roles-rbac.md)
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Blocked By:** `US-020`

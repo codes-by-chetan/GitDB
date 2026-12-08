@@ -1,6 +1,6 @@
 # US-030: Mongoose-Style `@gitdb/client` QueryBuilder, Model & Document Parity
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Priority:** High (Wave 13 — Track A)
 - **Blocked By:** `US-024`, `US-028`, `US-029`
@@ -35,6 +35,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-100` | Implement Mongoose `Model` methods & chainable `QueryBuilder` in `@gitdb/client` | Pending | `packages/client/src/model.ts`, `query-builder.ts` | [TASK-100](./TASK-100-client-mongoose-querybuilder.md) |
-| `TASK-101` | Add `DocumentInstance` wrapper (`new Model()`, `.save()`) with hook integration | Pending | `packages/client/src/document-instance.ts`, `model.ts` | [TASK-101](./TASK-101-client-document-instance-and-hooks.md) |
-| `TASK-102` | Write `@gitdb/client` parity test suite & upgrade Express example code | Pending | `packages/client/tests/`, `examples/express/`, `tests/integration/` | [TASK-102](./TASK-102-sdk-parity-tests-and-express-refactor.md) |
+| `TASK-100` | Implement Mongoose `Model` methods & chainable `QueryBuilder` in `@gitdb/client` | Done | `packages/client/src/model.ts`, `query-builder.ts` | [TASK-100](./TASK-100-client-mongoose-querybuilder.md) |
+| `TASK-101` | Add `DocumentInstance` wrapper (`new Model()`, `.save()`) with hook integration | Done | `packages/client/src/document-instance.ts`, `model.ts` | [TASK-101](./TASK-101-client-document-instance-and-hooks.md) |
+| `TASK-102` | Write `@gitdb/client` parity test suite & upgrade Express example code | Done | `packages/client/tests/`, `examples/express/`, `tests/integration/` | [TASK-102](./TASK-102-sdk-parity-tests-and-express-refactor.md) |

@@ -8,6 +8,7 @@ import type {
   ListPathsResult,
   ProviderHealth,
   RepositoryHead,
+  RepositoryTreeResult,
   StorageProvider,
   StoredDocument,
   TreeInspectionProvider,
@@ -229,6 +230,15 @@ export class RepositoryStateTracker {
       ): Promise<ListPathsResult> => inner.listPaths(prefix, cursor, limit, signal),
       getRepositoryHead: (signal?: AbortSignal): Promise<RepositoryHead> =>
         inner.getRepositoryHead(signal),
+      ...(typeof (inner as StorageProvider & Partial<TreeInspectionProvider>).getTree === 'function'
+        ? {
+            getTree: (
+              treeSha: string,
+              options?: { recursive?: boolean | undefined; signal?: AbortSignal | undefined }
+            ): Promise<RepositoryTreeResult> =>
+              (inner as StorageProvider & TreeInspectionProvider).getTree(treeSha, options),
+          }
+        : {}),
       health: (signal?: AbortSignal): Promise<ProviderHealth> => inner.health(signal),
     };
   }

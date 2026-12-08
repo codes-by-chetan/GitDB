@@ -1,6 +1,6 @@
 # TASK-078: Implement `schemaMode: 'flex' | 'strict'` Governance & Audit Endpoint
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-023](./US-023-rich-schema-validation-normalization-governance.md)
 - **Phase:** Phase 6 — DB-Level Validation v2, Normalization & Model Lifecycle Hooks
 - **Blocked By:** `TASK-077`

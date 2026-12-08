@@ -1,6 +1,6 @@
 # TASK-099: Write Query Security (NoSQL/ReDoS) & 512 MB Memory-Envelope Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-029](./US-029-mongo-query-and-update-engine.md)
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Blocked By:** `TASK-098`

@@ -1,6 +1,6 @@
 # TASK-083: Implement Deterministic Unique Key Hashing & Index Blob Layout
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-025](./US-025-unique-and-compound-constraints.md)
 - **Phase:** Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 - **Blocked By:** `TASK-082`

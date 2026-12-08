@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AdminApiError, adminFetch, type DatabaseSummaryDto, isAbortError } from '../api/client.js';
+import {
+  AdminApiError,
+  adminFetch,
+  isAbortError,
+  type CollectionAuditResultDto,
+  type DatabaseSummaryDto,
+  type IndexRebuildResultDto,
+} from '../api/client.js';
 import {
   IconCheck,
   IconCopy,
@@ -10,13 +17,12 @@ import {
   IconTrash,
 } from '../components/Icons.js';
 import { LoadingPanel, LoadingSpinner, SkeletonRows } from '../components/Loading.js';
+import {
+  extractSchemaIndexes,
+  extractSchemaRelations,
+  type AdminCollectionSummary,
+} from '../components/schema-insights.js';
 import { ScopeRequestGuard } from '../state/request-guard.js';
-
-interface AdminCollectionItem {
-  name: string;
-  hasSchema: boolean;
-  schema: Record<string, unknown> | null;
-}
 
 interface DocListItem {
   _id: string;
@@ -27,6 +33,18 @@ interface DocEnvelope {
   document: Record<string, unknown>;
   revision: string;
   path: string;
+}
+
+interface AdminFindResponse {
+  database: string;
+  collection: string;
+  items: DocEnvelope[];
+  indexed: boolean;
+  strategy: string;
+  indexName?: string;
+  scanned: number;
+  apiCalls: number;
+  nextCursor?: string;
 }
 
 function isValidJson(raw: string): boolean {
@@ -40,7 +58,7 @@ function isValidJson(raw: string): boolean {
 }
 
 const DEFAULT_SCHEMA_TEMPLATE = {
-  version: 1,
+  version: 2,
   strict: 'throw',
   timestamps: true,
   fields: {},
@@ -52,23 +70,47 @@ export function CollectionsPage() {
   const [loadingDatabases, setLoadingDatabases] = useState<boolean>(true);
   const [showCreateDb, setShowCreateDb] = useState<boolean>(false);
   const [newDbName, setNewDbName] = useState<string>('');
+  const [newDbSchemaMode, setNewDbSchemaMode] = useState<'flex' | 'strict'>('flex');
   const [creatingDb, setCreatingDb] = useState<boolean>(false);
+  const [updatingDbMode, setUpdatingDbMode] = useState<boolean>(false);
 
-  const [collections, setCollections] = useState<AdminCollectionItem[]>([]);
+  const [collections, setCollections] = useState<AdminCollectionSummary[]>([]);
   const [loadingCollections, setLoadingCollections] = useState<boolean>(false);
   const [creatingCollection, setCreatingCollection] = useState<boolean>(false);
   const [selected, setSelected] = useState<string>('');
   const [colFilter, setColFilter] = useState('');
   const [newColName, setNewColName] = useState('');
-  const [activeTab, setActiveTab] = useState<'documents' | 'schema'>('documents');
+  const [activeTab, setActiveTab] = useState<'documents' | 'schema' | 'indexes' | 'relations'>(
+    'documents'
+  );
 
+  // Schema & Audit state
   const [schemaText, setSchemaText] = useState('');
   const [savingSchema, setSavingSchema] = useState<boolean>(false);
+  const [auditingSchema, setAuditingSchema] = useState<boolean>(false);
+  const [auditResult, setAuditResult] = useState<CollectionAuditResultDto | null>(null);
 
+  // Index check & rebuild state
+  const [runningIndexAction, setRunningIndexAction] = useState<'dryRun' | 'rebuild' | null>(null);
+  const [indexResult, setIndexResult] = useState<IndexRebuildResultDto | null>(null);
+
+  // Documents & Mongo Query Filter state
   const [docs, setDocs] = useState<DocListItem[]>([]);
   const [loadingDocs, setLoadingDocs] = useState<boolean>(false);
   const [docIdFilter, setDocIdFilter] = useState('');
   const [nextCursor, setNextCursor] = useState<string | undefined>();
+
+  const [showQueryBar, setShowQueryBar] = useState<boolean>(false);
+  const [filterJsonText, setFilterJsonText] = useState<string>('{}');
+  const [sortJsonText, setSortJsonText] = useState<string>('{"createdAt":-1}');
+  const [populateFieldText, setPopulateFieldText] = useState<string>('');
+  const [queryMeta, setQueryMeta] = useState<{
+    strategy: string;
+    indexed: boolean;
+    indexName?: string;
+    scanned: number;
+  } | null>(null);
+  const [filteredRecords, setFilteredRecords] = useState<DocEnvelope[] | null>(null);
 
   const [activeDoc, setActiveDoc] = useState<DocEnvelope | null>(null);
   const [loadingDoc, setLoadingDoc] = useState<boolean>(false);
@@ -102,6 +144,10 @@ export function CollectionsPage() {
     setNextCursor(undefined);
     setLoadingDocs(false);
     setDocIdFilter('');
+    setFilteredRecords(null);
+    setQueryMeta(null);
+    setAuditResult(null);
+    setIndexResult(null);
     clearInspectorState();
   }, [clearInspectorState]);
 
@@ -148,7 +194,7 @@ export function CollectionsPage() {
       setError(null);
 
       try {
-        const res = await adminFetch<{ database: string; collections: AdminCollectionItem[] }>(
+        const res = await adminFetch<{ database: string; collections: AdminCollectionSummary[] }>(
           `/admin/databases/${encodeURIComponent(dbName)}/collections`,
           { signal: token.signal }
         );
@@ -190,6 +236,8 @@ export function CollectionsPage() {
 
       // Clear stale rows & inspector immediately so old collection/page data never lingers.
       setDocs([]);
+      setFilteredRecords(null);
+      setQueryMeta(null);
       setNextCursor(undefined);
       clearInspectorState();
       setLoadingDocs(true);
@@ -282,6 +330,22 @@ export function CollectionsPage() {
     return q ? docs.filter((d) => d._id.toLowerCase().includes(q)) : docs;
   }, [docs, docIdFilter]);
 
+  const selectedColMeta = collections.find((c) => c.name === selected);
+  const selectedDbMeta = databases.find((d) => d.name === selectedDb);
+
+  const schemaIndexes = useMemo(
+    () => extractSchemaIndexes(selectedColMeta?.schema ?? null),
+    [selectedColMeta?.schema]
+  );
+
+  const schemaRelations = useMemo(
+    () =>
+      selected
+        ? extractSchemaRelations(selected, collections, selectedDb)
+        : { outgoing: [], incoming: [] },
+    [selected, collections, selectedDb]
+  );
+
   const docJsonValid = useMemo(() => isValidJson(docEditorText), [docEditorText]);
   const schemaJsonValid = useMemo(() => isValidJson(schemaText), [schemaText]);
 
@@ -300,16 +364,39 @@ export function CollectionsPage() {
     try {
       await adminFetch('/admin/databases', {
         method: 'POST',
-        body: { name: clean },
+        body: { name: clean, schemaMode: newDbSchemaMode },
       });
       setNewDbName('');
       setShowCreateDb(false);
-      setMessage(`Database "${clean}" created.`);
+      setMessage(`Database "${clean}" (${newDbSchemaMode}) created.`);
       await loadDatabases(clean);
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Failed to create database.');
     } finally {
       setCreatingDb(false);
+    }
+  };
+
+  const handleToggleDatabaseSchemaMode = async (): Promise<void> => {
+    if (!selectedDbMeta) return;
+    const nextMode = selectedDbMeta.schemaMode === 'strict' ? 'flex' : 'strict';
+    setError(null);
+    setMessage(null);
+    setUpdatingDbMode(true);
+    try {
+      const res = await adminFetch<{ database: DatabaseSummaryDto }>(
+        `/admin/databases/${encodeURIComponent(selectedDbMeta.name)}`,
+        {
+          method: 'PATCH',
+          body: { schemaMode: nextMode },
+        }
+      );
+      setDatabases((prev) => prev.map((d) => (d.name === res.database.name ? res.database : d)));
+      setMessage(`Updated "${selectedDbMeta.name}" schemaMode to "${nextMode}".`);
+    } catch (err) {
+      setError(err instanceof AdminApiError ? err.message : 'Failed to update schemaMode.');
+    } finally {
+      setUpdatingDbMode(false);
     }
   };
 
@@ -334,6 +421,57 @@ export function CollectionsPage() {
     }
   };
 
+  const handleRunMongoFilter = async (cursor?: string): Promise<void> => {
+    if (!selectedDb || !selected) return;
+    const guard = docsGuardRef.current!;
+    const token = guard.begin(`${selectedDb}:${selected}:find:${cursor ?? '0'}`);
+    setError(null);
+    setMessage(null);
+    clearInspectorState();
+    setFilteredRecords(null);
+    setLoadingDocs(true);
+
+    try {
+      const parsedFilter = filterJsonText.trim() ? (JSON.parse(filterJsonText) as unknown) : {};
+      const parsedSort = sortJsonText.trim() ? (JSON.parse(sortJsonText) as unknown) : undefined;
+      const populateList = populateFieldText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const res = await adminFetch<AdminFindResponse>(
+        `/admin/databases/${encodeURIComponent(selectedDb)}/collections/${encodeURIComponent(selected)}/find`,
+        {
+          method: 'POST',
+          body: {
+            filter: parsedFilter,
+            ...(parsedSort !== undefined ? { sort: parsedSort } : {}),
+            ...(populateList.length > 0 ? { populate: populateList } : {}),
+            limit: 20,
+            ...(cursor ? { cursor } : {}),
+          },
+          signal: token.signal,
+        }
+      );
+      if (!guard.isCurrent(token)) return;
+      setFilteredRecords(res.items);
+      setNextCursor(res.nextCursor);
+      setQueryMeta({
+        strategy: res.strategy,
+        indexed: res.indexed,
+        ...(res.indexName ? { indexName: res.indexName } : {}),
+        scanned: res.scanned,
+      });
+    } catch (err) {
+      if (isAbortError(err) || !guard.isCurrent(token)) return;
+      setError(err instanceof Error ? err.message : 'Query failed.');
+    } finally {
+      if (guard.isCurrent(token)) {
+        setLoadingDocs(false);
+      }
+    }
+  };
+
   const handleSaveSchema = async (): Promise<void> => {
     if (!selectedDb || !selected) return;
     setError(null);
@@ -354,6 +492,53 @@ export function CollectionsPage() {
       setError(err instanceof Error ? err.message : 'Invalid JSON or schema error.');
     } finally {
       setSavingSchema(false);
+    }
+  };
+
+  const handleRunSchemaAudit = async (): Promise<void> => {
+    if (!selectedDb || !selected) return;
+    setError(null);
+    setMessage(null);
+    setAuditingSchema(true);
+    setAuditResult(null);
+    try {
+      const res = await adminFetch<CollectionAuditResultDto>(
+        `/admin/databases/${encodeURIComponent(selectedDb)}/collections/${encodeURIComponent(selected)}/validate`,
+        { method: 'POST', body: {} }
+      );
+      setAuditResult(res);
+      setMessage(
+        `Schema audit complete: scanned ${res.scanned}, valid ${res.validCount}, invalid ${res.invalidCount}.`
+      );
+    } catch (err) {
+      setError(err instanceof AdminApiError ? err.message : 'Schema audit failed.');
+    } finally {
+      setAuditingSchema(false);
+    }
+  };
+
+  const handleRunIndexAction = async (dryRun: boolean): Promise<void> => {
+    if (!selectedDb || !selected) return;
+    setError(null);
+    setMessage(null);
+    setRunningIndexAction(dryRun ? 'dryRun' : 'rebuild');
+    setIndexResult(null);
+    try {
+      const qs = dryRun ? '?dryRun=true' : '';
+      const res = await adminFetch<IndexRebuildResultDto>(
+        `/admin/databases/${encodeURIComponent(selectedDb)}/collections/${encodeURIComponent(selected)}/indexes/rebuild${qs}`,
+        { method: 'POST', body: { dryRun } }
+      );
+      setIndexResult(res);
+      setMessage(
+        dryRun
+          ? `Dry run finished: ${res.duplicates.length} duplicate conflict(s), ${res.missingMarkers.length} missing, ${res.staleMarkers.length} stale.`
+          : `Index rebuild complete (${res.scannedDocuments} docs scanned, ${res.validMarkers} valid markers).`
+      );
+    } catch (err) {
+      setError(err instanceof AdminApiError ? err.message : 'Index action failed.');
+    } finally {
+      setRunningIndexAction(null);
     }
   };
 
@@ -460,8 +645,6 @@ export function CollectionsPage() {
     }
   };
 
-  const selectedColMeta = collections.find((c) => c.name === selected);
-  const selectedDbMeta = databases.find((d) => d.name === selectedDb);
   const schemaPathPreview =
     selectedDbMeta?.legacyRootLayout && selectedDb === 'default'
       ? `.gitdb/schemas/${selected}.json`
@@ -475,8 +658,8 @@ export function CollectionsPage() {
         <div>
           <h2 className="page-title">Collections &amp; Data Studio</h2>
           <p className="page-desc">
-            Inspect logical databases, SHA-256 sharded JSON documents, optimistic revisions, and
-            collection schemas.
+            Inspect logical databases, Mongo queries &amp; populated refs, Schema v2 audits, unique
+            indexes, and referential edges.
           </p>
         </div>
         <button
@@ -514,7 +697,25 @@ export function CollectionsPage() {
             style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}
           >
             <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span className="stat-label">Database</span>
+              <div className="row" style={{ gap: 6 }}>
+                <span className="stat-label">Database</span>
+                {selectedDbMeta && (
+                  <button
+                    type="button"
+                    className={`badge ${selectedDbMeta.schemaMode === 'strict' ? 'badge-accent' : 'badge-neutral'}`}
+                    style={{ border: 'none', cursor: 'pointer' }}
+                    disabled={updatingDbMode}
+                    title="Click to toggle database schemaMode (flex vs strict)"
+                    onClick={() => void handleToggleDatabaseSchemaMode()}
+                  >
+                    {updatingDbMode
+                      ? '…'
+                      : selectedDbMeta.schemaMode === 'strict'
+                        ? 'Strict'
+                        : 'Flex'}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -543,24 +744,36 @@ export function CollectionsPage() {
               </select>
             )}
             {showCreateDb && (
-              <div className="row" style={{ gap: 6 }}>
-                <input
-                  style={{ flex: 1, minWidth: 0, padding: '6px 9px', fontSize: 12.5 }}
-                  placeholder="Database name (e.g. billing)..."
-                  value={newDbName}
-                  disabled={creatingDb}
-                  onChange={(e) => setNewDbName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleCreateDatabase();
-                  }}
-                />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    style={{ flex: 1, minWidth: 0, padding: '6px 9px', fontSize: 12.5 }}
+                    placeholder="Database name (e.g. billing)..."
+                    value={newDbName}
+                    disabled={creatingDb}
+                    onChange={(e) => setNewDbName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleCreateDatabase();
+                    }}
+                  />
+                  <select
+                    aria-label="New DB Schema Mode"
+                    value={newDbSchemaMode}
+                    disabled={creatingDb}
+                    onChange={(e) => setNewDbSchemaMode(e.target.value as 'flex' | 'strict')}
+                    style={{ width: 82, padding: '6px 6px', fontSize: 12 }}
+                  >
+                    <option value="flex">Flex</option>
+                    <option value="strict">Strict</option>
+                  </select>
+                </div>
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
                   disabled={!newDbName.trim() || creatingDb}
                   onClick={() => void handleCreateDatabase()}
                 >
-                  {creatingDb ? <LoadingSpinner size="sm" /> : 'Create'}
+                  {creatingDb ? <LoadingSpinner size="sm" /> : 'Create Database'}
                 </button>
               </div>
             )}
@@ -658,10 +871,10 @@ export function CollectionsPage() {
           </div>
         </section>
 
-        {/* Pane 2: Records & Schema Workbench */}
+        {/* Pane 2: Records, Schema v2, Indexes & Relations Workbench */}
         <section className="studio-pane">
-          <div className="studio-pane-head" style={{ flexWrap: 'wrap' }}>
-            <div className="row" style={{ gap: 10 }}>
+          <div className="studio-pane-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <div className="row" style={{ gap: 8 }}>
               <strong className="mono" style={{ fontSize: 13 }}>
                 {selected ? `${selectedDb}.${selected}` : 'No selection'}
               </strong>
@@ -679,14 +892,28 @@ export function CollectionsPage() {
                 className={`seg-btn ${activeTab === 'documents' ? 'active' : ''}`}
                 onClick={() => setActiveTab('documents')}
               >
-                Documents ({loadingDocs ? '…' : docs.length})
+                Docs ({loadingDocs ? '…' : filteredRecords ? filteredRecords.length : docs.length})
               </button>
               <button
                 type="button"
                 className={`seg-btn ${activeTab === 'schema' ? 'active' : ''}`}
                 onClick={() => setActiveTab('schema')}
               >
-                Schema JSON
+                Schema
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${activeTab === 'indexes' ? 'active' : ''}`}
+                onClick={() => setActiveTab('indexes')}
+              >
+                Indexes ({schemaIndexes.length})
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${activeTab === 'relations' ? 'active' : ''}`}
+                onClick={() => setActiveTab('relations')}
+              >
+                Relations ({schemaRelations.outgoing.length + schemaRelations.incoming.length})
               </button>
             </div>
           </div>
@@ -705,9 +932,11 @@ export function CollectionsPage() {
                   justifyContent: 'space-between',
                   padding: '10px 14px',
                   borderBottom: '1px solid var(--border)',
+                  flexWrap: 'wrap',
+                  gap: 8,
                 }}
               >
-                <div style={{ position: 'relative', flex: 1, maxWidth: 260 }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 180, maxWidth: 240 }}>
                   <IconSearch
                     size={13}
                     style={{
@@ -727,12 +956,23 @@ export function CollectionsPage() {
                     onChange={(e) => setDocIdFilter(e.target.value)}
                   />
                 </div>
-                <div className="row" style={{ gap: 6 }}>
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${showQueryBar ? 'btn-primary' : ''}`}
+                    onClick={() => setShowQueryBar((v) => !v)}
+                  >
+                    Mongo Filter
+                  </button>
                   <button
                     type="button"
                     className="btn btn-sm"
                     disabled={loadingDocs}
-                    onClick={() => void loadDocs(selectedDb, selected)}
+                    onClick={() =>
+                      filteredRecords
+                        ? void handleRunMongoFilter()
+                        : void loadDocs(selectedDb, selected)
+                    }
                   >
                     {loadingDocs ? (
                       <>
@@ -761,12 +1001,150 @@ export function CollectionsPage() {
                 </div>
               </div>
 
+              {showQueryBar && (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderBottom: '1px solid var(--border)',
+                    background: 'var(--bg-subtle)',
+                  }}
+                >
+                  <div className="grid-3" style={{ gap: 8 }}>
+                    <div>
+                      <label htmlFor="mongoFilterInput">Filter JSON</label>
+                      <input
+                        id="mongoFilterInput"
+                        className="mono"
+                        value={filterJsonText}
+                        onChange={(e) => setFilterJsonText(e.target.value)}
+                        placeholder='{"status":"active"}'
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="mongoSortInput">Sort JSON</label>
+                      <input
+                        id="mongoSortInput"
+                        className="mono"
+                        value={sortJsonText}
+                        onChange={(e) => setSortJsonText(e.target.value)}
+                        placeholder='{"createdAt":-1}'
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="mongoPopulateInput">Populate refs (comma-separated)</label>
+                      <input
+                        id="mongoPopulateInput"
+                        className="mono"
+                        value={populateFieldText}
+                        onChange={(e) => setPopulateFieldText(e.target.value)}
+                        placeholder="e.g. ownerId"
+                      />
+                    </div>
+                  </div>
+                  <div className="row" style={{ justifyContent: 'space-between', marginTop: 10 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      {queryMeta && (
+                        <span className="badge badge-neutral mono">
+                          strategy={queryMeta.strategy}
+                          {queryMeta.indexName ? ` (${queryMeta.indexName})` : ''} · scanned{' '}
+                          {queryMeta.scanned}
+                        </span>
+                      )}
+                    </div>
+                    <div className="row" style={{ gap: 6 }}>
+                      {filteredRecords && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => void loadDocs(selectedDb, selected)}
+                        >
+                          Clear Filter
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={loadingDocs || !isValidJson(filterJsonText)}
+                        onClick={() => void handleRunMongoFilter()}
+                      >
+                        Run Filter Query
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {loadingDocs ? (
                 <SkeletonRows
                   rows={6}
                   cols={3}
                   label={`Loading ${selectedDb}.${selected} documents...`}
                 />
+              ) : filteredRecords ? (
+                filteredRecords.length === 0 ? (
+                  <div className="empty-state">
+                    No documents matched filter in {selectedDb}.{selected}.
+                  </div>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Document _id</th>
+                        <th>Preview / Populated Refs</th>
+                        <th style={{ width: 90 }} />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRecords.map((rec) => {
+                        const docId = String(rec.document['_id']);
+                        const isRowActive = activeDoc?.document['_id'] === docId;
+                        const popKeys = Object.entries(rec.document).filter(
+                          ([k, v]) =>
+                            k !== '_id' &&
+                            typeof v === 'object' &&
+                            v !== null &&
+                            !Array.isArray(v) &&
+                            '_id' in v
+                        );
+                        return (
+                          <tr key={docId} className={isRowActive ? 'selected-row' : undefined}>
+                            <td className="mono">{docId}</td>
+                            <td>
+                              {popKeys.length > 0 ? (
+                                <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+                                  {popKeys.map(([field, popObj]) => (
+                                    <span key={field} className="badge badge-accent mono">
+                                      {field} -&gt;{' '}
+                                      {String(
+                                        (popObj as Record<string, unknown>)['name'] ??
+                                          (popObj as Record<string, unknown>)['email'] ??
+                                          (popObj as Record<string, unknown>)['_id']
+                                      )}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="mono" style={{ color: 'var(--text-muted)' }}>
+                                  {rec.path}
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={loadingDoc}
+                                onClick={() => void handleInspectDoc(docId)}
+                              >
+                                {isRowActive ? 'Viewing' : 'Inspect'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )
               ) : filteredDocs.length === 0 ? (
                 <div className="empty-state">
                   <div style={{ marginBottom: 10 }}>
@@ -824,14 +1202,18 @@ export function CollectionsPage() {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => void loadDocs(selectedDb, selected, nextCursor)}
+                    onClick={() =>
+                      filteredRecords
+                        ? void handleRunMongoFilter(nextCursor)
+                        : void loadDocs(selectedDb, selected, nextCursor)
+                    }
                   >
                     Load Next Page
                   </button>
                 </div>
               )}
             </div>
-          ) : (
+          ) : activeTab === 'schema' ? (
             <div className="studio-pane-body">
               <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
                 <span className="mono" style={{ color: 'var(--text-muted)' }}>
@@ -842,12 +1224,24 @@ export function CollectionsPage() {
                 </span>
               </div>
               <textarea
-                rows={18}
+                rows={15}
                 value={schemaText}
                 disabled={savingSchema}
                 onChange={(e) => setSchemaText(e.target.value)}
               />
-              <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
+              <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={auditingSchema || savingSchema}
+                  onClick={() => void handleRunSchemaAudit()}
+                >
+                  {auditingSchema ? (
+                    <LoadingSpinner size="sm" label="Auditing Documents…" />
+                  ) : (
+                    'Run Schema Audit'
+                  )}
+                </button>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -863,6 +1257,248 @@ export function CollectionsPage() {
                     'Save Schema'
                   )}
                 </button>
+              </div>
+
+              {auditResult && (
+                <div className="card" style={{ marginTop: 14, marginBottom: 0 }}>
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                    <strong>Audit Summary ({auditResult.schemaMode} mode)</strong>
+                    <span
+                      className={`badge ${auditResult.invalidCount === 0 ? 'badge-ok' : 'badge-warn'}`}
+                    >
+                      {auditResult.validCount} / {auditResult.scanned} valid
+                    </span>
+                  </div>
+                  {auditResult.invalidSamples.length > 0 && (
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Document _id</th>
+                          <th>Validation Issues</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {auditResult.invalidSamples.map((sample) => (
+                          <tr key={sample._id}>
+                            <td className="mono">
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-ghost mono"
+                                onClick={() => void handleInspectDoc(sample._id)}
+                              >
+                                {sample._id}
+                              </button>
+                            </td>
+                            <td style={{ color: 'var(--danger)', fontSize: 12.5 }}>
+                              {sample.issues.map((iss) => `${iss.path}: ${iss.message}`).join('; ')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : activeTab === 'indexes' ? (
+            <div className="studio-pane-body">
+              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
+                  Declared single-field &amp; compound indexes in Schema JSON
+                </span>
+                <div className="row" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={runningIndexAction !== null}
+                    onClick={() => void handleRunIndexAction(true)}
+                  >
+                    {runningIndexAction === 'dryRun' ? (
+                      <LoadingSpinner size="sm" label="Checking…" />
+                    ) : (
+                      'Check Duplicates (Dry Run)'
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={runningIndexAction !== null}
+                    onClick={() => void handleRunIndexAction(false)}
+                  >
+                    {runningIndexAction === 'rebuild' ? (
+                      <LoadingSpinner size="sm" label="Rebuilding…" />
+                    ) : (
+                      'Rebuild Indexes'
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {schemaIndexes.length === 0 ? (
+                <div className="empty-state">
+                  No unique or secondary indexes declared on this collection schema.
+                </div>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Index Name</th>
+                      <th>Fields</th>
+                      <th>Type</th>
+                      <th>Options</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schemaIndexes.map((idx) => (
+                      <tr key={idx.name}>
+                        <td className="mono" style={{ fontWeight: 600 }}>
+                          {idx.name}
+                        </td>
+                        <td className="mono">{idx.fields.join(', ')}</td>
+                        <td>
+                          <span
+                            className={`badge ${idx.unique ? 'badge-accent' : 'badge-neutral'}`}
+                          >
+                            {idx.unique ? 'Unique' : 'Secondary'}
+                          </span>
+                        </td>
+                        <td className="mono" style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                          {[
+                            idx.source,
+                            idx.caseInsensitive ? 'caseInsensitive' : null,
+                            idx.sparse ? 'sparse' : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+
+              {indexResult && (
+                <div className="card" style={{ marginTop: 14, marginBottom: 0 }}>
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                    <strong>
+                      {indexResult.dryRun ? 'Dry-Run Integrity Report' : 'Index Rebuild Result'}
+                    </strong>
+                    <span
+                      className={`badge ${
+                        indexResult.duplicates.length === 0 ? 'badge-ok' : 'badge-err'
+                      }`}
+                    >
+                      {indexResult.duplicates.length} duplicate conflict(s)
+                    </span>
+                  </div>
+                  <div className="row" style={{ gap: 16, flexWrap: 'wrap', fontSize: 12.5 }}>
+                    <span>Scanned Docs: {indexResult.scannedDocuments}</span>
+                    <span>Valid Markers: {indexResult.validMarkers}</span>
+                    <span>Missing Markers: {indexResult.missingMarkers.length}</span>
+                    <span>Stale Markers: {indexResult.staleMarkers.length}</span>
+                  </div>
+                  {indexResult.duplicates.length > 0 && (
+                    <div style={{ marginTop: 10, color: 'var(--danger)', fontSize: 12.5 }}>
+                      {indexResult.duplicates.map((d, i) => (
+                        <div key={i} className="mono">
+                          {d.indexName}: {JSON.stringify(d.fields)} -&gt; [{d.docIds.join(', ')}]
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="studio-pane-body">
+              <div style={{ marginBottom: 16 }}>
+                <h4 style={{ margin: '0 0 8px' }}>
+                  Outgoing References ({schemaRelations.outgoing.length})
+                </h4>
+                {schemaRelations.outgoing.length === 0 ? (
+                  <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                    No outgoing <span className="mono">ref</span> fields declared on{' '}
+                    <span className="mono">{selected}</span>.
+                  </div>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Field Path</th>
+                        <th>Target Collection</th>
+                        <th>onDelete</th>
+                        <th>Cardinality</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {schemaRelations.outgoing.map((edge) => (
+                        <tr key={edge.fieldPath}>
+                          <td className="mono" style={{ fontWeight: 600 }}>
+                            {edge.fieldPath}
+                          </td>
+                          <td className="mono">
+                            {edge.targetDatabase
+                              ? `${edge.targetDatabase}.${edge.targetCollection}`
+                              : edge.targetCollection}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                edge.onDelete === 'cascade'
+                                  ? 'badge-warn'
+                                  : edge.onDelete === 'setNull'
+                                    ? 'badge-neutral'
+                                    : 'badge-accent'
+                              } mono`}
+                            >
+                              {edge.onDelete}
+                            </span>
+                          </td>
+                          <td className="mono" style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                            {edge.isArray ? 'many-to-one[]' : 'single-ref'}
+                            {edge.required ? ' · required' : ''}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              <div>
+                <h4 style={{ margin: '0 0 8px' }}>
+                  Incoming References ({schemaRelations.incoming.length})
+                </h4>
+                {schemaRelations.incoming.length === 0 ? (
+                  <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                    No collections in <span className="mono">{selectedDb}</span> declare a{' '}
+                    <span className="mono">ref</span> targeting{' '}
+                    <span className="mono">{selected}</span>.
+                  </div>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Source Collection</th>
+                        <th>Field Path</th>
+                        <th>onDelete Behavior</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {schemaRelations.incoming.map((edge) => (
+                        <tr key={`${edge.sourceCollection}.${edge.fieldPath}`}>
+                          <td className="mono" style={{ fontWeight: 600 }}>
+                            {edge.sourceCollection}
+                          </td>
+                          <td className="mono">{edge.fieldPath}</td>
+                          <td>
+                            <span className="badge badge-neutral mono">{edge.onDelete}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </div>
           )}
@@ -905,14 +1541,13 @@ export function CollectionsPage() {
                 {activeDoc && (
                   <div
                     style={{
-                      background: 'var(--bg-subtle)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
+                      display: 'grid',
+                      gap: 6,
                       padding: '8px 10px',
                       marginBottom: 10,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
+                      borderRadius: 8,
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-subtle)',
                     }}
                   >
                     <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -921,6 +1556,7 @@ export function CollectionsPage() {
                         type="button"
                         className="btn btn-sm btn-ghost mono"
                         onClick={() => copyText(String(activeDoc.document['_id']), 'id')}
+                        title="Copy _id"
                       >
                         <span>{String(activeDoc.document['_id'])}</span>
                         {copiedId === 'id' ? <IconCheck size={12} /> : <IconCopy size={12} />}

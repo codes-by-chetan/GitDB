@@ -278,35 +278,35 @@ When completing a task, update its `- **Status:**`, the task row in its parent `
 |---|---|---|---|---|---|
 | `US-020` | Logical Database Hierarchy & Storage Layout | Done | `TASK-067`..`TASK-069` | `US-019` | [US-020](./phase-5-databases-and-atomic-concurrency/US-020-logical-databases-and-storage-layout/US-020-logical-databases-and-storage-layout.md) |
 | `US-021` | Atomic Multi-File Git Commits (`github-api` & `local-git`) | Done | `TASK-070`..`TASK-072` | `US-019` | [US-021](./phase-5-databases-and-atomic-concurrency/US-021-atomic-multifile-git-commits/US-021-atomic-multifile-git-commits.md) |
-| `US-022` | Cross-Document Locking, Durable Idempotency & Coherence | Pending | `TASK-073`..`TASK-075` | `US-021` | [US-022](./phase-5-databases-and-atomic-concurrency/US-022-multikey-locks-idempotency-and-coherence/US-022-multikey-locks-idempotency-and-coherence.md) |
+| `US-022` | Cross-Document Locking, Durable Idempotency & Coherence | Done | `TASK-073`..`TASK-075` | `US-021` | [US-022](./phase-5-databases-and-atomic-concurrency/US-022-multikey-locks-idempotency-and-coherence/US-022-multikey-locks-idempotency-and-coherence.md) |
 
 ### Phase 6 — DB-Level Validation v2, Normalization & Model Lifecycle Hooks
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-023` | Rich Schema Validators, Normalization, Immutability & Governance | Pending | `TASK-076`..`TASK-078` | `US-020` | [US-023](./phase-6-db-validation-and-hooks/US-023-rich-schema-validation-normalization-governance/US-023-rich-schema-validation-normalization-governance.md) |
-| `US-024` | Scoped Schema Sync (`schemas:write`) & Model `pre`/`post` Hooks | Pending | `TASK-079`..`TASK-081` | `US-020`, `US-023` | [US-024](./phase-6-db-validation-and-hooks/US-024-scoped-schema-sync-and-model-hooks/US-024-scoped-schema-sync-and-model-hooks.md) |
+| `US-023` | Rich Schema Validators, Normalization, Immutability & Governance | Done | `TASK-076`..`TASK-078` | `US-020` | [US-023](./phase-6-db-validation-and-hooks/US-023-rich-schema-validation-normalization-governance/US-023-rich-schema-validation-normalization-governance.md) |
+| `US-024` | Scoped Schema Sync (`schemas:write`) & Model `pre`/`post` Hooks | Done | `TASK-079`..`TASK-081` | `US-020`, `US-023` | [US-024](./phase-6-db-validation-and-hooks/US-024-scoped-schema-sync-and-model-hooks/US-024-scoped-schema-sync-and-model-hooks.md) |
 
 ### Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-025` | Single-Field, Compound & Sparse Unique Constraints | Pending | `TASK-082`..`TASK-085` | `US-020`, `US-022`, `US-023` | [US-025](./phase-7-constraints-and-indexes/US-025-unique-and-compound-constraints/US-025-unique-and-compound-constraints.md) |
-| `US-026` | Secondary Indexes & O(1) Lookup Endpoints | Pending | `TASK-086`..`TASK-088` | `US-025` | [US-026](./phase-7-constraints-and-indexes/US-026-secondary-indexes-and-lookups/US-026-secondary-indexes-and-lookups.md) |
+| `US-025` | Single-Field, Compound & Sparse Unique Constraints | Done | `TASK-082`..`TASK-085` | `US-020`, `US-022`, `US-023` | [US-025](./phase-7-constraints-and-indexes/US-025-unique-and-compound-constraints/US-025-unique-and-compound-constraints.md) |
+| `US-026` | Secondary Indexes & O(1) Lookup Endpoints | Done | `TASK-086`..`TASK-088` | `US-025` | [US-026](./phase-7-constraints-and-indexes/US-026-secondary-indexes-and-lookups/US-026-secondary-indexes-and-lookups.md) |
 
 ### Phase 8 — Relations, Referential Integrity & Bounded Hydration
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-027` | Schema References (`ref`), Existence Checks & Atomic `onDelete` | Pending | `TASK-089`..`TASK-092` | `US-022`, `US-023`, `US-026` | [US-027](./phase-8-relations-and-populate/US-027-schema-refs-and-referential-integrity/US-027-schema-refs-and-referential-integrity.md) |
-| `US-028` | Indexed Child Lookups (`findByRef`) & Single-Hop `.populate()` | Pending | `TASK-093`..`TASK-095` | `US-027` | [US-028](./phase-8-relations-and-populate/US-028-reverse-lookups-and-bounded-populate/US-028-reverse-lookups-and-bounded-populate.md) |
+| `US-027` | Schema References (`ref`), Existence Checks & Atomic `onDelete` | Done | `TASK-089`..`TASK-092` | `US-022`, `US-023`, `US-026` | [US-027](./phase-8-relations-and-populate/US-027-schema-refs-and-referential-integrity/US-027-schema-refs-and-referential-integrity.md) |
+| `US-028` | Indexed Child Lookups (`findByRef`) & Single-Hop `.populate()` | Done | `TASK-093`..`TASK-095` | `US-027` | [US-028](./phase-8-relations-and-populate/US-028-reverse-lookups-and-bounded-populate/US-028-reverse-lookups-and-bounded-populate.md) |
 
 ### Phase 9 — MongoDB Query, Update & Client SDK Parity
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-029` | Bounded MongoDB Query Filter, Projection, Sort & Update Engine | Pending | `TASK-096`..`TASK-099` | `US-026`, `US-027` | [US-029](./phase-9-mongodb-query-and-sdk-parity/US-029-mongo-query-and-update-engine/US-029-mongo-query-and-update-engine.md) |
-| `US-030` | Mongoose-Style `@gitdb/client` QueryBuilder & Model Parity | Pending | `TASK-100`..`TASK-102` | `US-024`, `US-028`, `US-029` | [US-030](./phase-9-mongodb-query-and-sdk-parity/US-030-mongoose-client-sdk-parity/US-030-mongoose-client-sdk-parity.md) |
+| `US-029` | Bounded MongoDB Query Filter, Projection, Sort & Update Engine | Done | `TASK-096`..`TASK-099` | `US-026`, `US-027` | [US-029](./phase-9-mongodb-query-and-sdk-parity/US-029-mongo-query-and-update-engine/US-029-mongo-query-and-update-engine.md) |
+| `US-030` | Mongoose-Style `@gitdb/client` QueryBuilder & Model Parity | Done | `TASK-100`..`TASK-102` | `US-024`, `US-028`, `US-029` | [US-030](./phase-9-mongodb-query-and-sdk-parity/US-030-mongoose-client-sdk-parity/US-030-mongoose-client-sdk-parity.md) |
 
 ### Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 | Story | Title | Status | Tasks | Dependencies | Link |
 |---|---|---|---|---|---|
-| `US-031` | Database Users & Fine-Grained Role-Based Access Control | Pending | `TASK-103`..`TASK-105` | `US-020` | [US-031](./phase-10-rbac-ip-allowlist-and-admin-ux/US-031-database-users-and-roles-rbac/US-031-database-users-and-roles-rbac.md) |
-| `US-032` | IP Whitelisting & Network Access Control Lists (CIDR) | Pending | `TASK-106`..`TASK-108` | `US-019` | [US-032](./phase-10-rbac-ip-allowlist-and-admin-ux/US-032-ip-whitelisting-and-network-access/US-032-ip-whitelisting-and-network-access.md) |
-| `US-033` | Admin Studio Loading UX, Management Panels & Pre-V1 Gate | In Progress | `TASK-109`..`TASK-113` | `US-026`, `US-028`, `US-030`, `US-031`, `US-032` | [US-033](./phase-10-rbac-ip-allowlist-and-admin-ux/US-033-admin-ui-loading-ux-and-v1-gate/US-033-admin-ui-loading-ux-and-v1-gate.md) |
+| `US-031` | Database Users & Fine-Grained Role-Based Access Control | Done | `TASK-103`..`TASK-105` | `US-020` | [US-031](./phase-10-rbac-ip-allowlist-and-admin-ux/US-031-database-users-and-roles-rbac/US-031-database-users-and-roles-rbac.md) |
+| `US-032` | IP Whitelisting & Network Access Control Lists (CIDR) | Done | `TASK-106`..`TASK-108` | `US-019` | [US-032](./phase-10-rbac-ip-allowlist-and-admin-ux/US-032-ip-whitelisting-and-network-access/US-032-ip-whitelisting-and-network-access.md) |
+| `US-033` | Admin Studio Loading UX, Management Panels & Pre-V1 Gate | Done | `TASK-109`..`TASK-113` | `US-026`, `US-028`, `US-030`, `US-031`, `US-032` | [US-033](./phase-10-rbac-ip-allowlist-and-admin-ux/US-033-admin-ui-loading-ux-and-v1-gate/US-033-admin-ui-loading-ux-and-v1-gate.md) |

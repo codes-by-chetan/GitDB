@@ -41,9 +41,10 @@ function stableNormalize(value: unknown): unknown {
     return value.toISOString();
   }
   if (typeof value === 'object' && value !== null) {
+    const rec = value as Record<string, unknown>;
     const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      const prop = (value as Record<string, unknown>)[key];
+    for (const key of Object.keys(value).sort()) {
+      const prop = rec[key];
       if (prop !== undefined) {
         sorted[key] = stableNormalize(prop);
       }
@@ -178,7 +179,7 @@ export class IdempotencyManager {
     };
   }
 
-  public async runCreate(params: {
+  public runCreate(params: {
     idempotencyKey: string;
     database: string;
     collection: string;
@@ -187,39 +188,42 @@ export class IdempotencyManager {
     createWithId: (docId: string) => Promise<DocumentResult>;
     reconcileById: (docId: string) => Promise<DocumentResult | null>;
   }): Promise<DocumentResult> {
-    await this.ensureLoaded();
-    this.pruneAndTrim();
-
     const cacheKey = `${params.database}:${params.collection}:${params.idempotencyKey}`;
     const payloadHash = hashIdempotencyPayload(params.payload);
 
+    // Synchronously coalesce concurrent callers with the same Idempotency-Key before any await.
     const active = this.inFlight.get(cacheKey);
     if (active) {
       if (active.payloadHash !== payloadHash) {
-        throw new ConflictError(
-          'IDEMPOTENCY_PAYLOAD_MISMATCH: Idempotency-Key reused with a different request payload.',
-          {
-            idempotencyCode: 'IDEMPOTENCY_PAYLOAD_MISMATCH',
-            idempotencyKey: params.idempotencyKey,
-          }
+        return Promise.reject(
+          new ConflictError(
+            'IDEMPOTENCY_PAYLOAD_MISMATCH: Idempotency-Key reused with a different request payload.',
+            {
+              idempotencyCode: 'IDEMPOTENCY_PAYLOAD_MISMATCH',
+              idempotencyKey: params.idempotencyKey,
+            }
+          )
         );
       }
       return active.promise;
     }
 
-    const existing = this.records.get(cacheKey);
-    if (existing) {
-      if (existing.payloadHash !== payloadHash) {
-        throw new ConflictError(
-          'IDEMPOTENCY_PAYLOAD_MISMATCH: Idempotency-Key reused with a different request payload.',
-          {
-            idempotencyCode: 'IDEMPOTENCY_PAYLOAD_MISMATCH',
-            idempotencyKey: params.idempotencyKey,
-          }
-        );
-      }
+    const promise = (async (): Promise<DocumentResult> => {
+      await this.ensureLoaded();
+      this.pruneAndTrim();
 
-      const promise = (async (): Promise<DocumentResult> => {
+      const existing = this.records.get(cacheKey);
+      if (existing) {
+        if (existing.payloadHash !== payloadHash) {
+          throw new ConflictError(
+            'IDEMPOTENCY_PAYLOAD_MISMATCH: Idempotency-Key reused with a different request payload.',
+            {
+              idempotencyCode: 'IDEMPOTENCY_PAYLOAD_MISMATCH',
+              idempotencyKey: params.idempotencyKey,
+            }
+          );
+        }
+
         // Reconcile uncertain/prior write before re-attempting creation so timeouts/restarts never duplicate docs.
         const reconciled = await params.reconcileById(existing.docId);
         if (reconciled) {
@@ -236,39 +240,32 @@ export class IdempotencyManager {
         existing.commitSha = created.commitSha;
         await this.saveSnapshot();
         return created;
-      })().finally(() => {
-        this.inFlight.delete(cacheKey);
-      });
+      }
 
-      this.inFlight.set(cacheKey, { payloadHash, promise });
-      return promise;
-    }
+      const docId = params.allocateId();
+      const record: IdempotencyRecord = {
+        key: cacheKey,
+        database: params.database,
+        collection: params.collection,
+        docId,
+        payloadHash,
+        status: 'pending',
+        expiresAt: this.nowFn() + this.ttlMs,
+      };
 
-    const docId = params.allocateId();
-    const record: IdempotencyRecord = {
-      key: cacheKey,
-      database: params.database,
-      collection: params.collection,
-      docId,
-      payloadHash,
-      status: 'pending',
-      expiresAt: this.nowFn() + this.ttlMs,
-    };
-
-    // Persist pending ID before issuing remote commit so crash-recovery can reconcile exact docId.
-    this.records.set(cacheKey, record);
-    this.pruneAndTrim();
-    await this.saveSnapshot();
-
-    const promise = (async (): Promise<DocumentResult> => {
-      const created = await params.createWithId(docId);
-      record.status = 'committed';
-      record.revision = created.revision;
-      record.commitSha = created.commitSha;
+      // Persist pending ID before issuing remote commit so crash-recovery can reconcile exact docId.
+      this.records.set(cacheKey, record);
+      this.pruneAndTrim();
       await this.saveSnapshot();
-      return created;
-    })()
-      .catch(async (err: unknown) => {
+
+      try {
+        const created = await params.createWithId(docId);
+        record.status = 'committed';
+        record.revision = created.revision;
+        record.commitSha = created.commitSha;
+        await this.saveSnapshot();
+        return created;
+      } catch (err: unknown) {
         // Check if write unexpectedly persisted right before timeout/connection drop.
         try {
           const maybePersisted = await params.reconcileById(docId);
@@ -283,10 +280,10 @@ export class IdempotencyManager {
           // Retain pending record with deterministic docId so caller retries can safely reconcile later.
         }
         throw err;
-      })
-      .finally(() => {
-        this.inFlight.delete(cacheKey);
-      });
+      }
+    })().finally(() => {
+      this.inFlight.delete(cacheKey);
+    });
 
     this.inFlight.set(cacheKey, { payloadHash, promise });
     return promise;
