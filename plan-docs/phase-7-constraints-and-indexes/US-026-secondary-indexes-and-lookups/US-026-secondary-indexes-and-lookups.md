@@ -1,6 +1,6 @@
 # US-026: Secondary Indexes & O(1) Lookup Endpoints
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 - **Priority:** High (Wave 11 — Track A)
 - **Blocked By:** `US-025`
@@ -35,6 +35,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-086` | Implement bounded non-unique secondary index buckets in `packages/core` | Pending | `packages/core/src/indexes/secondary-index.ts`, `packages/core/src/engine.ts` | [TASK-086](./TASK-086-secondary-index-buckets.md) |
-| `TASK-087` | Add O(1) unique & indexed lookup API route and client SDK methods | Pending | `apps/server/src/routes/documents.ts`, `packages/client/src/model.ts` | [TASK-087](./TASK-087-indexed-lookup-api-and-sdk.md) |
-| `TASK-088` | Upgrade `examples/express` auth to DB-level unique `email` + `O(1)` lookup | Pending | `examples/express/src/models/user.model.ts`, `auth.service.ts`, `tests/` | [TASK-088](./TASK-088-express-unique-email-migration.md) |
+| `TASK-086` | Implement bounded non-unique secondary index buckets in `packages/core` | Done | `packages/core/src/indexes/secondary-index.ts`, `packages/core/src/engine.ts` | [TASK-086](./TASK-086-secondary-index-buckets.md) |
+| `TASK-087` | Add O(1) unique & indexed lookup API route and client SDK methods | Done | `apps/server/src/routes/documents.ts`, `packages/client/src/model.ts` | [TASK-087](./TASK-087-indexed-lookup-api-and-sdk.md) |
+| `TASK-088` | Upgrade `examples/express` auth to DB-level unique `email` + `O(1)` lookup | Done | `examples/express/src/models/user.model.ts`, `auth.service.ts`, `tests/` | [TASK-088](./TASK-088-express-unique-email-migration.md) |

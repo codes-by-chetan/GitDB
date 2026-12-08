@@ -1,6 +1,6 @@
 # TASK-097: Implement Mongo Update Operators Through Schema & Index Engine
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-029](./US-029-mongo-query-and-update-engine.md)
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Blocked By:** `TASK-096`

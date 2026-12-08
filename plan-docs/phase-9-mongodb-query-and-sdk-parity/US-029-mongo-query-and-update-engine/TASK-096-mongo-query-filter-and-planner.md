@@ -1,6 +1,6 @@
 # TASK-096: Implement Index-Aware Query Planner & Safe Filter Evaluator
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-029](./US-029-mongo-query-and-update-engine.md)
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Blocked By:** `US-026`, `US-027`

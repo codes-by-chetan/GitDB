@@ -1,6 +1,6 @@
 # US-025: Single-Field, Compound & Sparse Unique Constraints
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 - **Priority:** Critical (Wave 10 — Track B)
 - **Blocked By:** `US-020`, `US-022`, `US-023`
@@ -36,7 +36,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-082` | Add unique & compound index schema syntax in `@gitdb/schema` | Pending | `packages/schema/src/schema.ts`, `packages/schema/tests/` | [TASK-082](./TASK-082-schema-unique-and-compound-indexes.md) |
-| `TASK-083` | Implement deterministic unique key hashing & sharded index path derivation | Pending | `packages/core/src/indexes/`, `packages/schema/src/paths.ts` | [TASK-083](./TASK-083-unique-index-blob-layout.md) |
-| `TASK-084` | Enforce atomic unique constraints across create, patch, replace & delete | Pending | `packages/core/src/engine.ts`, `packages/core/src/errors/` | [TASK-084](./TASK-084-atomic-unique-enforcement-in-engine.md) |
-| `TASK-085` | Implement duplicate dry-run scanner & index rebuild/repair endpoints | Pending | `packages/core/src/indexes/`, `apps/server/src/routes/admin-collections.ts` | [TASK-085](./TASK-085-index-rebuild-and-duplicate-check.md) |
+| `TASK-082` | Add unique & compound index schema syntax in `@gitdb/schema` | Done | `packages/schema/src/schema.ts`, `packages/schema/tests/` | [TASK-082](./TASK-082-schema-unique-and-compound-indexes.md) |
+| `TASK-083` | Implement deterministic unique key hashing & sharded index path derivation | Done | `packages/core/src/indexes/`, `packages/schema/src/paths.ts` | [TASK-083](./TASK-083-unique-index-blob-layout.md) |
+| `TASK-084` | Enforce atomic unique constraints across create, patch, replace & delete | Done | `packages/core/src/engine.ts`, `packages/core/src/errors/` | [TASK-084](./TASK-084-atomic-unique-enforcement-in-engine.md) |
+| `TASK-085` | Implement duplicate dry-run scanner & index rebuild/repair endpoints | Done | `packages/core/src/indexes/`, `apps/server/src/routes/admin-collections.ts` | [TASK-085](./TASK-085-index-rebuild-and-duplicate-check.md) |

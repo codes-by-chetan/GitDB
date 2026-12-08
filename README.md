@@ -43,10 +43,10 @@ Instead of provisioning MongoDB, PostgreSQL, or a hosted SaaS backend for config
 
 | Well Suited For | Out of Scope (v1) |
 |---|---|
-| Application configurations & feature state | MongoDB wire-protocol compatibility |
-| Content-like JSON documents & small apps | Arbitrary `find()` queries, joins, or aggregations |
-| Prototypes & internal tools needing full Git history | High-throughput transactional OLTP workloads |
-| Deployments requiring zero external DB services | Multi-writer distributed clusters or raw binary blob storage |
+| Logical databases, collections & JSON documents | MongoDB binary wire-protocol (`mongosh` TCP driver) |
+| Indexed queries, Schema v2 constraints, `ref` integrity & `.populate()` | Multi-stage aggregation pipelines & multi-hop joins |
+| Mongoose-style SDK (`QueryBuilder`, `new Model().save()`, `pre`/`post` hooks) | High-throughput transactional OLTP workloads |
+| Prototypes, internal apps & full Git history with zero external DB services | Multi-writer distributed clusters or raw binary blob storage |
 
 ---
 
@@ -83,7 +83,7 @@ Instead of provisioning MongoDB, PostgreSQL, or a hosted SaaS backend for config
 ### Architectural Separation
 
 - **Transport (`apps/server`):** Fastify REST API, bootstrap & repository hydration, `launcher.ts` V8 heap supervisor, session/API-key auth, rate limiting, and static hosting for the Admin UI.
-- **Control Plane (`apps/admin`):** React SPA covering first-run setup, GitHub connection management, collection & schema editing, API key rotation, memory tuning, sync status, and logs.
+- **Control Plane (`apps/admin`):** React SPA covering setup, GitHub sync, logical databases & Schema v2 editing/audits, unique/secondary index dry-run/rebuild, relation graph inspection, DB Users & RBAC roles, CIDR IP Allowlists, scoped API keys, memory tuning, and logs.
 - **Core Engine (`packages/core`):** Storage-agnostic document orchestration, per-document async locks, single-repository commit serialization, `Buffer`-backed LRU cache, `BoundedMetadataIndex`, `MemoryPlanner`, and rate-aware `OperationScheduler`.
 - **Storage Providers (`packages/provider-github`, `packages/provider-local-git`):** Pluggable persistence over the GitHub REST/Trees API (`github-api`, zero local clone needed) or an opt-in hardened Git CLI working clone (`local-git`).
 - **Schema & Client (`packages/schema`, `packages/client`):** Shared BSON ObjectId utilities, SHA-256 sharded path derivation, prototype-pollution guards, ODM `Schema` validation, and thin server-only HTTP SDK.
@@ -119,14 +119,14 @@ my-gitdb-data/
 ├── .gitdb/
 │   ├── config.json              # Format version & sharding layout
 │   ├── settings.json            # Server limits, cache, sync & memory profile
-│   ├── auth.json                # Hashed admin & scoped API keys (private repo only)
-│   ├── secrets.enc.json         # AES-256-GCM encrypted secrets (private repo only)
-│   └── schemas/
-│       └── users.json           # Server-enforced collection schemas
-└── collections/
-    └── users/
-        └── a4/
-            └── 674d9b20a3f92c8b71000001.json
+│   ├── databases.json           # Registered databases & strict/flex schemaMode
+│   ├── security-network.json    # IPv4/IPv6 CIDR allowlist & trusted proxies
+│   ├── auth.json                # Admin hash, API keys, DB users & custom roles (private repo)
+│   ├── secrets.enc.json         # AES-256-GCM encrypted secrets (private repo)
+│   ├── schemas/                 # Collection Schema v2 definitions (default DB)
+│   └── databases/<db>/schemas/  # Scoped collection schemas for named DBs
+├── collections/<col>/<xx>/<id>.json
+└── databases/<db>/collections/<col>/<xx>/<id>.json
 ```
 
 ### Document Identity & Path Sharding
@@ -172,14 +172,17 @@ GitDB is built to run reliably in **512 MB** environments out of the box while s
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/collections` | List configured/known collections |
-| `GET` | `/api/v1/collections/:collection/schema` | Fetch active server schema |
-| `POST` | `/api/v1/collections/:collection/documents` | Create document (server-generated ObjectId, returns `201` + `ETag`) |
-| `GET` | `/api/v1/collections/:collection/documents/:id` | Fetch document by ObjectId (`200` + `ETag` or `404`) |
-| `PATCH` | `/api/v1/collections/:collection/documents/:id` | Partial update with `If-Match` revision precondition |
-| `PUT` | `/api/v1/collections/:collection/documents/:id` | Full document replacement with `If-Match` precondition |
-| `DELETE` | `/api/v1/collections/:collection/documents/:id` | Delete document with `If-Match` precondition (`204`) |
-| `GET` | `/api/v1/collections/:collection/documents?limit=&cursor=` | Bounded paginated collection listing |
+| `POST` | `/api/v1/auth/token` | Exchange database user credentials (`username`, `password`, `database`) for short-lived RBAC bearer token |
+| `GET` | `/api/v1/databases` · `/api/v1/collections` | List accessible logical databases and collections |
+| `PUT` · `GET` | `/api/v1/collections/:collection/schema` | Register or fetch Schema v2 (constraints, indexes, `ref` relations) |
+| `POST` | `/api/v1/collections/:collection/documents` | Create document (atomic `applyBatch` unique/ref commit, returns `201` + `ETag`) |
+| `GET` | `/api/v1/collections/:collection/documents/:id` | Fetch document by ObjectId (`?populate=...`, returns `200` + `ETag` or `404`) |
+| `GET` | `/api/v1/collections/:collection/documents/:id/references/:child` | Paginated `findByRef` reverse-index lookup |
+| `POST` | `/api/v1/collections/:collection/find` · `/count` · `/lookup` | Index-accelerated bounded Mongo query filter, sort, projection & populate |
+| `POST` | `/api/v1/collections/:collection/insert-many` | Atomic bounded bulk insert with unique/ref checks |
+| `POST` | `/api/v1/collections/:collection/update-one` · `/find-one-and-update` · `/update-many` | Mongo update operators (`$set`, `$unset`, `$inc`, `$push`, `$pull`, `$addToSet`, `$min`, `$max`) |
+| `POST` | `/api/v1/collections/:collection/delete-one` · `/find-one-and-delete` · `/delete-many` | Referential-integrity aware deletes (`restrict`, `cascade`, `setNull`) |
+| `PATCH` · `PUT` · `DELETE` | `/api/v1/collections/:collection/documents/:id` | Single-doc patch, replace, or delete with `If-Match` precondition |
 | `GET` | `/health/live` · `/health/ready` | Process liveness and hydration/drain readiness probes |
 
 ### Client SDK (`@gitdb/client`, provisional workspace package)
@@ -222,6 +225,7 @@ if (found) {
 - **Zero Plaintext Secrets in Git:** Raw GitHub PATs, plaintext passwords/API keys, and `GITDB_ENCRYPTION_KEY` are never written to any Git repository, browser `localStorage`, metrics, or logs.
 - **Encryption & Hashing:** Admin credentials and scoped application API keys use strong one-way hashes; reversible secrets use **AES-256-GCM** keyed by `GITDB_ENCRYPTION_KEY` supplied outside the repository.
 - **Admin Control-Plane Hardening:** Cold-start bootstrap token (`GITDB_BOOTSTRAP_TOKEN`) or hashed admin gate, `HttpOnly; SameSite=Strict` session cookies, `X-CSRF-Token` validation, brute-force rate limiting, and GitHub endpoint SSRF allowlisting.
+- **Security & Access Control:** Enforce per-database/collection RBAC with built-in/custom roles alongside scoped API keys, IPv4/IPv6 CIDR IP allowlists (with anti-spoofing proxy trust & anti-self-lockout protection), and strict ReDoS/NoSQL operator blocklists.
 - **Input & Subprocess Safety:** Strict collection/ObjectId allowlists, recursive `__proto__`/`constructor`/`prototype` prototype-pollution filtering, depth/size limits, and `spawn`/`execFile` (`shell: false`, `GIT_TERMINAL_PROMPT=0`, transient `GIT_ASKPASS`, disabled hooks/symlinks) for Git CLI operations.
 
 ---

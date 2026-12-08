@@ -1,6 +1,6 @@
 # TASK-086: Implement Bounded Secondary Index Buckets in `packages/core`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-026](./US-026-secondary-indexes-and-lookups.md)
 - **Phase:** Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 - **Blocked By:** `US-025`

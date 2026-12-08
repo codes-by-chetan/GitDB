@@ -9,6 +9,7 @@ const AVAILABLE_SCOPES = [
   'documents:read',
   'documents:write',
   'documents:delete',
+  'schemas:write',
 ] as const;
 
 export function ApiKeysPage() {

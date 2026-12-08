@@ -17,6 +17,7 @@ export const SETTINGS_VERSION = 1 as const;
 export const DATABASES_VERSION = 1 as const;
 export const AUTH_FILE_VERSION = 1 as const;
 export const SECRETS_FILE_VERSION = 1 as const;
+export const SECURITY_NETWORK_VERSION = 1 as const;
 
 export const MIN_MEMORY_CAP_MB = 256;
 
@@ -26,12 +27,14 @@ export const CONTROL_PLANE_PATHS = {
   DATABASES: '.gitdb/databases.json',
   AUTH: '.gitdb/auth.json',
   SECRETS: '.gitdb/secrets.enc.json',
+  SECURITY_NETWORK: '.gitdb/security-network.json',
   SCHEMAS_DIR: '.gitdb/schemas',
   DATABASES_DIR: '.gitdb/databases',
 } as const;
 
 export type MemoryProfileMode = 'constrained' | 'auto' | 'capped';
 export type CacheFreshnessPolicy = 'bounded-ttl' | 'manual-refresh' | 'verify-head';
+export type SchemaGovernanceMode = 'flex' | 'strict';
 
 export interface RepoConfigFile {
   formatVersion: 1;
@@ -65,6 +68,13 @@ export interface ServerLimitsSettings {
   defaultListLimit: number;
   maxListLimit: number;
   requireIfMatch: boolean;
+  schemaMode?: SchemaGovernanceMode | undefined;
+  maxCascadeDocs?: number | undefined;
+  maxCascadeDepth?: number | undefined;
+  maxPopulateIds?: number | undefined;
+  maxScanDocs?: number | undefined;
+  maxApiCallsPerQuery?: number | undefined;
+  maxBulkMutationDocs?: number | undefined;
 }
 
 export interface ServerTimeoutsSettings {
@@ -88,6 +98,7 @@ export interface RepoDatabaseEntry {
   name: string;
   createdAt: string;
   legacyRootLayout?: boolean | undefined;
+  schemaMode?: SchemaGovernanceMode | undefined;
 }
 
 export interface RepoDatabasesFile {
@@ -109,14 +120,65 @@ export interface RepoApiKeyRecord {
   expiresAt?: string | undefined;
 }
 
+export const DB_ACTIONS = [
+  'find',
+  'insert',
+  'update',
+  'remove',
+  'listCollections',
+  'createCollection',
+  'dropCollection',
+  'createIndex',
+  'modifySchema',
+  'createUser',
+  'grantRole',
+] as const;
+
+export type DbAction = (typeof DB_ACTIONS)[number];
+
+export interface DbRoleAssignment {
+  role: string;
+  db: string;
+}
+
+export interface DbPrivilege {
+  resource: {
+    db: string;
+    collection?: string | undefined;
+  };
+  actions: DbAction[];
+}
+
+export interface CustomRoleRecord {
+  role: string;
+  db: string;
+  privileges: DbPrivilege[];
+  inheritedRoles: DbRoleAssignment[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DbUserRecord {
+  id: string;
+  username: string;
+  authDatabase: string;
+  passwordHash: string;
+  roles: DbRoleAssignment[];
+  disabled?: boolean | undefined;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RepoAuthFile {
-  version: 1;
+  version: 1 | 2;
   admin: {
     username: string;
     passwordHash: string;
     updatedAt: string;
   };
   apiKeys: RepoApiKeyRecord[];
+  dbUsers?: DbUserRecord[] | undefined;
+  customRoles?: CustomRoleRecord[] | undefined;
 }
 
 export interface RepoEncryptedSecretsFile {
@@ -133,6 +195,26 @@ export interface RepoSchemaFile {
   collection: string;
   schema: SerializedSchema;
   updatedAt: string;
+}
+
+export type IpRuleScope = 'all' | 'data-api' | 'admin-ui';
+export type NetworkAclMode = 'allow-all' | 'allowlist';
+
+export interface IpAllowRule {
+  id: string;
+  cidr: string;
+  comment?: string | undefined;
+  scope: IpRuleScope;
+  enabled: boolean;
+  expiresAt?: string | undefined;
+  createdAt: string;
+}
+
+export interface RepoNetworkSecurityFile {
+  version: 1;
+  mode: NetworkAclMode;
+  trustedProxyCidrs: string[];
+  rules: IpAllowRule[];
 }
 
 const DISALLOWED_CONFIG_KEYS = new Set([
@@ -241,6 +323,12 @@ export function validateRepoDatabases(raw: unknown): RepoDatabasesFile {
       throw new ConfigurationError(`Invalid database entry "${key}" in .gitdb/databases.json.`);
     }
     const entry = entryRaw as Record<string, unknown>;
+    const rawSchemaMode = entry['schemaMode'];
+    if (rawSchemaMode !== undefined && rawSchemaMode !== 'flex' && rawSchemaMode !== 'strict') {
+      throw new ConfigurationError(
+        `Invalid schemaMode for database "${validName}" in .gitdb/databases.json.`
+      );
+    }
     databases[validName] = {
       name: validName,
       createdAt:
@@ -249,6 +337,9 @@ export function validateRepoDatabases(raw: unknown): RepoDatabasesFile {
           : new Date().toISOString(),
       ...(typeof entry['legacyRootLayout'] === 'boolean'
         ? { legacyRootLayout: entry['legacyRootLayout'] }
+        : {}),
+      ...(rawSchemaMode === 'flex' || rawSchemaMode === 'strict'
+        ? { schemaMode: rawSchemaMode }
         : {}),
     };
   }
@@ -264,6 +355,113 @@ export function validateRepoDatabases(raw: unknown): RepoDatabasesFile {
     version: DATABASES_VERSION,
     defaultDatabase,
     databases,
+  };
+}
+
+export function createDefaultRepoNetworkSecurity(
+  mode: NetworkAclMode = 'allow-all'
+): RepoNetworkSecurityFile {
+  return {
+    version: SECURITY_NETWORK_VERSION,
+    mode,
+    trustedProxyCidrs: [],
+    rules: [
+      {
+        id: 'default-loopback-v4',
+        cidr: '127.0.0.1/32',
+        comment: 'Default localhost IPv4',
+        scope: 'all',
+        enabled: true,
+        createdAt: new Date(0).toISOString(),
+      },
+      {
+        id: 'default-loopback-v6',
+        cidr: '::1/128',
+        comment: 'Default localhost IPv6',
+        scope: 'all',
+        enabled: true,
+        createdAt: new Date(0).toISOString(),
+      },
+    ],
+  };
+}
+
+export function validateRepoNetworkSecurity(raw: unknown): RepoNetworkSecurityFile {
+  let clean: Record<string, unknown>;
+  try {
+    clean = sanitizePayload(raw);
+  } catch (err) {
+    throw new ConfigurationError('Invalid .gitdb/security-network.json payload.', undefined, err);
+  }
+
+  assertNoSecretKeysInConfig(clean);
+
+  if (clean['version'] !== SECURITY_NETWORK_VERSION) {
+    throw new ConfigurationError(
+      `Unsupported .gitdb/security-network.json version: ${String(clean['version'])}.`
+    );
+  }
+
+  const mode = clean['mode'] ?? 'allow-all';
+  if (mode !== 'allow-all' && mode !== 'allowlist') {
+    throw new ConfigurationError(`Invalid network security mode: ${JSON.stringify(mode)}.`);
+  }
+
+  const rawProxies = clean['trustedProxyCidrs'] ?? [];
+  if (!Array.isArray(rawProxies) || rawProxies.some((p) => typeof p !== 'string' || !p.trim())) {
+    throw new ConfigurationError('trustedProxyCidrs must be an array of non-empty CIDR strings.');
+  }
+
+  const rawRules = clean['rules'] ?? [];
+  if (!Array.isArray(rawRules)) {
+    throw new ConfigurationError('rules in .gitdb/security-network.json must be an array.');
+  }
+
+  const rules: IpAllowRule[] = [];
+  for (let i = 0; i < rawRules.length; i++) {
+    const r: unknown = rawRules[i];
+    if (typeof r !== 'object' || r === null || Array.isArray(r)) {
+      throw new ConfigurationError(`Invalid network rule at index ${i}.`);
+    }
+    const rec = r as Record<string, unknown>;
+    if (typeof rec['id'] !== 'string' || !rec['id'].trim()) {
+      throw new ConfigurationError(`Rule id at index ${i} must be a non-empty string.`);
+    }
+    if (typeof rec['cidr'] !== 'string' || !rec['cidr'].trim()) {
+      throw new ConfigurationError(`Rule cidr at index ${i} must be a non-empty string.`);
+    }
+    const scope = rec['scope'] ?? 'all';
+    if (scope !== 'all' && scope !== 'data-api' && scope !== 'admin-ui') {
+      throw new ConfigurationError(`Invalid rule scope ${JSON.stringify(scope)} at index ${i}.`);
+    }
+    const expiresAt =
+      typeof rec['expiresAt'] === 'string' && rec['expiresAt'].trim()
+        ? rec['expiresAt'].trim()
+        : undefined;
+    if (expiresAt !== undefined && Number.isNaN(Date.parse(expiresAt))) {
+      throw new ConfigurationError(`Invalid expiresAt timestamp in rule "${rec['id']}".`);
+    }
+    rules.push({
+      id: rec['id'].trim(),
+      cidr: rec['cidr'].trim(),
+      ...(typeof rec['comment'] === 'string' && rec['comment'].trim()
+        ? { comment: rec['comment'].trim() }
+        : {}),
+      scope,
+      enabled: typeof rec['enabled'] === 'boolean' ? rec['enabled'] : true,
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      createdAt:
+        typeof rec['createdAt'] === 'string' && rec['createdAt'].trim()
+          ? rec['createdAt'].trim()
+          : new Date().toISOString(),
+    });
+  }
+
+  return {
+    version: SECURITY_NETWORK_VERSION,
+    mode,
+    trustedProxyCidrs: rawProxies.map((p: string) => p.trim()),
+    rules,
   };
 }
 
@@ -291,6 +489,12 @@ export function createDefaultRepoSettings(): RepoSettingsFile {
       defaultListLimit: 20,
       maxListLimit: 100,
       requireIfMatch: true,
+      maxCascadeDocs: 50,
+      maxCascadeDepth: 3,
+      maxPopulateIds: 50,
+      maxScanDocs: 500,
+      maxApiCallsPerQuery: 100,
+      maxBulkMutationDocs: 50,
     },
     timeouts: {
       requestTimeoutMs: 15_000,
@@ -410,6 +614,16 @@ export function validateRepoSettings(raw: unknown): RepoSettingsFile {
   const rawRate = (clean['rateLimit'] ?? {}) as Record<string, unknown>;
   const rawLimits = (clean['limits'] ?? {}) as Record<string, unknown>;
   const rawTimeouts = (clean['timeouts'] ?? {}) as Record<string, unknown>;
+  const rawLimitsSchemaMode = rawLimits['schemaMode'];
+  if (
+    rawLimitsSchemaMode !== undefined &&
+    rawLimitsSchemaMode !== 'flex' &&
+    rawLimitsSchemaMode !== 'strict'
+  ) {
+    throw new ConfigurationError(
+      `Invalid limits.schemaMode: ${JSON.stringify(rawLimitsSchemaMode)}.`
+    );
+  }
 
   return {
     version: SETTINGS_VERSION,
@@ -473,6 +687,45 @@ export function validateRepoSettings(raw: unknown): RepoSettingsFile {
         typeof rawLimits['requireIfMatch'] === 'boolean'
           ? rawLimits['requireIfMatch']
           : defaults.limits.requireIfMatch,
+      ...(rawLimitsSchemaMode === 'flex' || rawLimitsSchemaMode === 'strict'
+        ? { schemaMode: rawLimitsSchemaMode }
+        : {}),
+      maxCascadeDocs: asPositiveInt(
+        rawLimits['maxCascadeDocs'],
+        defaults.limits.maxCascadeDocs ?? 50,
+        'limits.maxCascadeDocs',
+        1
+      ),
+      maxCascadeDepth: asPositiveInt(
+        rawLimits['maxCascadeDepth'],
+        defaults.limits.maxCascadeDepth ?? 3,
+        'limits.maxCascadeDepth',
+        1
+      ),
+      maxPopulateIds: asPositiveInt(
+        rawLimits['maxPopulateIds'],
+        defaults.limits.maxPopulateIds ?? 50,
+        'limits.maxPopulateIds',
+        1
+      ),
+      maxScanDocs: asPositiveInt(
+        rawLimits['maxScanDocs'],
+        defaults.limits.maxScanDocs ?? 500,
+        'limits.maxScanDocs',
+        1
+      ),
+      maxApiCallsPerQuery: asPositiveInt(
+        rawLimits['maxApiCallsPerQuery'],
+        defaults.limits.maxApiCallsPerQuery ?? 100,
+        'limits.maxApiCallsPerQuery',
+        1
+      ),
+      maxBulkMutationDocs: asPositiveInt(
+        rawLimits['maxBulkMutationDocs'],
+        defaults.limits.maxBulkMutationDocs ?? 50,
+        'limits.maxBulkMutationDocs',
+        1
+      ),
     },
     timeouts: {
       requestTimeoutMs: asPositiveInt(
@@ -494,5 +747,233 @@ export function validateRepoSettings(raw: unknown): RepoSettingsFile {
         1_000
       ),
     },
+  };
+}
+
+const VALID_DB_ACTION_SET = new Set<string>(DB_ACTIONS);
+
+/**
+ * Validates and normalizes `.gitdb/auth.json` across v1 and v2 (DB users + custom roles) formats.
+ */
+export function validateRepoAuth(raw: unknown): RepoAuthFile {
+  let clean: Record<string, unknown>;
+  try {
+    clean = sanitizePayload(raw);
+  } catch (err) {
+    throw new ConfigurationError('Invalid .gitdb/auth.json payload.', undefined, err);
+  }
+
+  const version = clean['version'];
+  if (version !== 1 && version !== 2) {
+    throw new ConfigurationError(`Unsupported .gitdb/auth.json version: ${String(version)}.`);
+  }
+
+  const rawAdmin = clean['admin'];
+  if (typeof rawAdmin !== 'object' || rawAdmin === null || Array.isArray(rawAdmin)) {
+    throw new ConfigurationError('.gitdb/auth.json admin section must be an object.');
+  }
+  const adminObj = rawAdmin as Record<string, unknown>;
+  if (
+    typeof adminObj['username'] !== 'string' ||
+    !adminObj['username'] ||
+    typeof adminObj['passwordHash'] !== 'string' ||
+    !adminObj['passwordHash']
+  ) {
+    throw new ConfigurationError('.gitdb/auth.json admin credentials are invalid.');
+  }
+
+  const rawKeys = clean['apiKeys'];
+  if (!Array.isArray(rawKeys)) {
+    throw new ConfigurationError('.gitdb/auth.json apiKeys must be an array.');
+  }
+  const apiKeys: RepoApiKeyRecord[] = rawKeys.map((entry, idx) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new ConfigurationError(`.gitdb/auth.json apiKeys[${idx}] must be an object.`);
+    }
+    const rec = entry as Record<string, unknown>;
+    if (
+      typeof rec['id'] !== 'string' ||
+      typeof rec['name'] !== 'string' ||
+      typeof rec['prefix'] !== 'string' ||
+      typeof rec['hash'] !== 'string' ||
+      !Array.isArray(rec['scopes'])
+    ) {
+      throw new ConfigurationError(`.gitdb/auth.json apiKeys[${idx}] is malformed.`);
+    }
+    return {
+      id: rec['id'],
+      name: rec['name'],
+      prefix: rec['prefix'],
+      hash: rec['hash'],
+      scopes: rec['scopes'].filter((s): s is string => typeof s === 'string'),
+      ...(Array.isArray(rec['databases'])
+        ? { databases: rec['databases'].filter((d): d is string => typeof d === 'string') }
+        : {}),
+      ...(Array.isArray(rec['collections'])
+        ? { collections: rec['collections'].filter((c): c is string => typeof c === 'string') }
+        : {}),
+      createdAt:
+        typeof rec['createdAt'] === 'string' ? rec['createdAt'] : new Date(0).toISOString(),
+      ...(typeof rec['revokedAt'] === 'string' ? { revokedAt: rec['revokedAt'] } : {}),
+      ...(typeof rec['expiresAt'] === 'string' ? { expiresAt: rec['expiresAt'] } : {}),
+    };
+  });
+
+  let dbUsers: DbUserRecord[] | undefined;
+  if (clean['dbUsers'] !== undefined) {
+    if (!Array.isArray(clean['dbUsers'])) {
+      throw new ConfigurationError('.gitdb/auth.json dbUsers must be an array.');
+    }
+    dbUsers = clean['dbUsers'].map((entry, idx) => {
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+        throw new ConfigurationError(`.gitdb/auth.json dbUsers[${idx}] must be an object.`);
+      }
+      const rec = entry as Record<string, unknown>;
+      if (
+        typeof rec['id'] !== 'string' ||
+        !rec['id'] ||
+        typeof rec['username'] !== 'string' ||
+        !rec['username'] ||
+        typeof rec['authDatabase'] !== 'string' ||
+        !rec['authDatabase'] ||
+        typeof rec['passwordHash'] !== 'string' ||
+        !rec['passwordHash'] ||
+        !Array.isArray(rec['roles'])
+      ) {
+        throw new ConfigurationError(`.gitdb/auth.json dbUsers[${idx}] is malformed.`);
+      }
+      const roles: DbRoleAssignment[] = rec['roles'].map((r, rIdx) => {
+        if (typeof r !== 'object' || r === null || Array.isArray(r)) {
+          throw new ConfigurationError(
+            `.gitdb/auth.json dbUsers[${idx}].roles[${rIdx}] must be an object.`
+          );
+        }
+        const roleObj = r as Record<string, unknown>;
+        if (typeof roleObj['role'] !== 'string' || typeof roleObj['db'] !== 'string') {
+          throw new ConfigurationError(
+            `.gitdb/auth.json dbUsers[${idx}].roles[${rIdx}] requires string "role" and "db".`
+          );
+        }
+        return { role: roleObj['role'], db: roleObj['db'] };
+      });
+      return {
+        id: rec['id'],
+        username: rec['username'],
+        authDatabase: rec['authDatabase'],
+        passwordHash: rec['passwordHash'],
+        roles,
+        ...(typeof rec['disabled'] === 'boolean' ? { disabled: rec['disabled'] } : {}),
+        createdAt:
+          typeof rec['createdAt'] === 'string' ? rec['createdAt'] : new Date(0).toISOString(),
+        updatedAt:
+          typeof rec['updatedAt'] === 'string' ? rec['updatedAt'] : new Date(0).toISOString(),
+      };
+    });
+  }
+
+  let customRoles: CustomRoleRecord[] | undefined;
+  if (clean['customRoles'] !== undefined) {
+    if (!Array.isArray(clean['customRoles'])) {
+      throw new ConfigurationError('.gitdb/auth.json customRoles must be an array.');
+    }
+    customRoles = clean['customRoles'].map((entry, idx) => {
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+        throw new ConfigurationError(`.gitdb/auth.json customRoles[${idx}] must be an object.`);
+      }
+      const rec = entry as Record<string, unknown>;
+      if (
+        typeof rec['role'] !== 'string' ||
+        !rec['role'] ||
+        typeof rec['db'] !== 'string' ||
+        !rec['db'] ||
+        !Array.isArray(rec['privileges'])
+      ) {
+        throw new ConfigurationError(`.gitdb/auth.json customRoles[${idx}] is malformed.`);
+      }
+      const privileges: DbPrivilege[] = rec['privileges'].map((p, pIdx) => {
+        if (typeof p !== 'object' || p === null || Array.isArray(p)) {
+          throw new ConfigurationError(
+            `.gitdb/auth.json customRoles[${idx}].privileges[${pIdx}] must be an object.`
+          );
+        }
+        const pObj = p as Record<string, unknown>;
+        const rawRes = pObj['resource'];
+        if (typeof rawRes !== 'object' || rawRes === null || Array.isArray(rawRes)) {
+          throw new ConfigurationError(
+            `.gitdb/auth.json customRoles[${idx}].privileges[${pIdx}].resource must be an object.`
+          );
+        }
+        const resObj = rawRes as Record<string, unknown>;
+        if (typeof resObj['db'] !== 'string' || !resObj['db']) {
+          throw new ConfigurationError(
+            `.gitdb/auth.json customRoles[${idx}].privileges[${pIdx}].resource.db is required.`
+          );
+        }
+        if (!Array.isArray(pObj['actions'])) {
+          throw new ConfigurationError(
+            `.gitdb/auth.json customRoles[${idx}].privileges[${pIdx}].actions must be an array.`
+          );
+        }
+        const actions = pObj['actions'].map((a) => {
+          if (typeof a !== 'string' || !VALID_DB_ACTION_SET.has(a)) {
+            throw new ConfigurationError(
+              `Invalid DbAction "${String(a)}" in .gitdb/auth.json customRoles[${idx}].`
+            );
+          }
+          return a as DbAction;
+        });
+        return {
+          resource: {
+            db: resObj['db'],
+            ...(typeof resObj['collection'] === 'string'
+              ? { collection: resObj['collection'] }
+              : {}),
+          },
+          actions,
+        };
+      });
+
+      const inheritedRaw = Array.isArray(rec['inheritedRoles']) ? rec['inheritedRoles'] : [];
+      const inheritedRoles: DbRoleAssignment[] = inheritedRaw.map((r, rIdx) => {
+        if (typeof r !== 'object' || r === null || Array.isArray(r)) {
+          throw new ConfigurationError(
+            `.gitdb/auth.json customRoles[${idx}].inheritedRoles[${rIdx}] must be an object.`
+          );
+        }
+        const rObj = r as Record<string, unknown>;
+        if (typeof rObj['role'] !== 'string' || typeof rObj['db'] !== 'string') {
+          throw new ConfigurationError(
+            `.gitdb/auth.json customRoles[${idx}].inheritedRoles[${rIdx}] requires string "role" and "db".`
+          );
+        }
+        return { role: rObj['role'], db: rObj['db'] };
+      });
+
+      return {
+        role: rec['role'],
+        db: rec['db'],
+        privileges,
+        inheritedRoles,
+        createdAt:
+          typeof rec['createdAt'] === 'string' ? rec['createdAt'] : new Date(0).toISOString(),
+        updatedAt:
+          typeof rec['updatedAt'] === 'string' ? rec['updatedAt'] : new Date(0).toISOString(),
+      };
+    });
+  }
+
+  return {
+    version,
+    admin: {
+      username: adminObj['username'],
+      passwordHash: adminObj['passwordHash'],
+      updatedAt:
+        typeof adminObj['updatedAt'] === 'string'
+          ? adminObj['updatedAt']
+          : new Date(0).toISOString(),
+    },
+    apiKeys,
+    ...(dbUsers !== undefined ? { dbUsers } : {}),
+    ...(customRoles !== undefined ? { customRoles } : {}),
   };
 }

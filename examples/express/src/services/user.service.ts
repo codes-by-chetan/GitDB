@@ -18,29 +18,28 @@ export class UserService {
   constructor(private readonly gitdb: GitDBContext) {}
 
   public async listUsers(query: ListUsersQuery = {}): Promise<ListUsersResult> {
-    const page = await this.gitdb.UserModel.list({
-      limit: query.limit ?? 20,
-      cursor: query.cursor,
-      includeValues: true,
-    });
+    const limit = query.limit ?? 20;
+    const builder = this.gitdb.UserModel.findPage({}, { limit }).sort({ createdAt: -1 });
+    if (query.cursor) {
+      builder.cursor(query.cursor);
+    }
+    const page = await builder;
 
     const items: PublicUser[] = [];
     for (const ref of page.items) {
-      if (ref.document && ref.revision) {
-        items.push(
-          toPublicUser({
-            document: ref.document,
-            revision: ref.revision,
-            path: ref.path,
-          })
-        );
-      }
+      items.push(
+        toPublicUser({
+          document: ref.document,
+          revision: ref.revision,
+          path: ref.path,
+        })
+      );
     }
 
     return {
       items,
       nextCursor: page.nextCursor,
-      limit: page.limit,
+      limit,
     };
   }
 

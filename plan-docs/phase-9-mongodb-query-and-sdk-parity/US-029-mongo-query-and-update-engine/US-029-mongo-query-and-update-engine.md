@@ -1,6 +1,6 @@
 # US-029: Bounded MongoDB Query Filter, Projection, Sort & Update Engine
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Priority:** High (Wave 12 — Track B)
 - **Blocked By:** `US-026`, `US-027`
@@ -37,7 +37,7 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-096` | Implement index-aware query planner & safe Mongo filter evaluator | Pending | `packages/core/src/query/filter.ts`, `planner.ts` | [TASK-096](./TASK-096-mongo-query-filter-and-planner.md) |
-| `TASK-097` | Implement Mongo update operator translator routed through Schema/Indexes | Pending | `packages/core/src/query/update-operators.ts`, `packages/core/src/engine.ts` | [TASK-097](./TASK-097-mongo-update-operators.md) |
-| `TASK-098` | Add REST `find`, `count`, `insertMany`, `update*`, `delete*` endpoints | Pending | `apps/server/src/routes/documents.ts`, `openapi.ts` | [TASK-098](./TASK-098-mongo-rest-query-endpoints.md) |
-| `TASK-099` | Write query/update security (NoSQL/ReDoS) & 512 MB memory-envelope tests | Pending | `tests/security/`, `tests/performance/` | [TASK-099](./TASK-099-query-security-and-memory-tests.md) |
+| `TASK-096` | Implement index-aware query planner & safe Mongo filter evaluator | Done | `packages/core/src/query/filter.ts`, `planner.ts` | [TASK-096](./TASK-096-mongo-query-filter-and-planner.md) |
+| `TASK-097` | Implement Mongo update operator translator routed through Schema/Indexes | Done | `packages/core/src/query/update-operators.ts`, `packages/core/src/engine.ts` | [TASK-097](./TASK-097-mongo-update-operators.md) |
+| `TASK-098` | Add REST `find`, `count`, `insertMany`, `update*`, `delete*` endpoints | Done | `apps/server/src/routes/documents.ts`, `openapi.ts` | [TASK-098](./TASK-098-mongo-rest-query-endpoints.md) |
+| `TASK-099` | Write query/update security (NoSQL/ReDoS) & 512 MB memory-envelope tests | Done | `tests/security/`, `tests/performance/` | [TASK-099](./TASK-099-query-security-and-memory-tests.md) |

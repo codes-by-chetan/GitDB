@@ -1,6 +1,6 @@
 # TASK-084: Enforce Atomic Unique Constraints in `GitDBEngine`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-025](./US-025-unique-and-compound-constraints.md)
 - **Phase:** Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 - **Blocked By:** `US-022`, `TASK-083`

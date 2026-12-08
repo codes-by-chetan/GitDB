@@ -8,10 +8,12 @@ import { sanitizePayload, SchemaValidationError } from '@gitdb/schema';
 import { createFastifyLoggerOptions } from './lifecycle/logger.js';
 import { MetricsRegistry } from './lifecycle/metrics.js';
 import { assertMemoryAllowsRead } from './middleware/memory-guard.js';
+import { registerNetworkAccessHook, resolveRequestClientIp } from './middleware/network-guard.js';
 import { BoundedSlidingWindowRateLimiter } from './middleware/rate-limit.js';
 import { buildOpenApiSpec } from './openapi.js';
 import { registerAdminAuthRoutes } from './routes/admin-auth.js';
 import { registerAdminCollectionAndKeyRoutes } from './routes/admin-collections.js';
+import { registerAdminSecurityRoutes } from './routes/admin-security.js';
 import { registerAdminStorageRoutes } from './routes/admin-storage.js';
 import { registerAdminSyncRoutes } from './routes/admin-sync.js';
 import { registerAdminSystemRoutes } from './routes/admin-system.js';
@@ -77,6 +79,7 @@ export function createGitDBApp(options: CreateGitDBAppOptions = {}): CreatedGitD
   });
 
   const reqStartTimes = new WeakMap<FastifyRequest, number>();
+  registerNetworkAccessHook(app, runtime);
   app.addHook('onRequest', async (req) => {
     reqStartTimes.set(req, performance.now());
     await Promise.resolve();
@@ -154,7 +157,7 @@ export function createGitDBApp(options: CreateGitDBAppOptions = {}): CreatedGitD
       return;
     }
 
-    const rl = rateLimiter.assertAllowed(req.ip || 'unknown');
+    const rl = rateLimiter.assertAllowed(resolveRequestClientIp(req, runtime));
     reply.header('X-RateLimit-Limit', String(rl.limit));
     reply.header('X-RateLimit-Remaining', String(rl.remaining));
 
@@ -190,6 +193,7 @@ export function createGitDBApp(options: CreateGitDBAppOptions = {}): CreatedGitD
   registerDocumentRoutes(app, runtime);
   registerAdminAuthRoutes(app, runtime);
   registerAdminCollectionAndKeyRoutes(app, runtime);
+  registerAdminSecurityRoutes(app, runtime);
   registerAdminStorageRoutes(app, runtime);
   registerAdminSyncRoutes(app, runtime);
   registerAdminSystemRoutes(app, runtime, metrics);

@@ -5,21 +5,27 @@ import {
   CONTROL_PLANE_PATHS,
   createDefaultRepoConfig,
   createDefaultRepoDatabases,
+  createDefaultRepoNetworkSecurity,
   createDefaultRepoSettings,
   ForbiddenError,
+  PreconditionFailedError,
   RepoCommitCoordinator,
   SchemaRegistry,
   validateRepoConfig,
+  validateRepoAuth,
   validateRepoDatabases,
+  validateRepoNetworkSecurity,
   validateRepoSettings,
   type ControlPlaneRepoProvider,
   type RepoAuthFile,
   type RepoConfigFile,
   type RepoDatabasesFile,
   type RepoEncryptedSecretsFile,
+  type RepoNetworkSecurityFile,
   type RepoSchemaFile,
   type RepoSettingsFile,
   type RepositorySummary,
+  type SchemaGovernanceMode,
   type WritePrecondition,
 } from '@gitdb/core';
 import {
@@ -44,6 +50,7 @@ export interface HydratedRepositoryState {
   repoConfig: RepoConfigFile;
   settings: RepoSettingsFile;
   databases: RepoDatabasesFile;
+  networkSecurity: RepoNetworkSecurityFile;
   auth: RepoAuthFile | null;
   secrets: DecryptedRepoSecrets;
   schemaCount: number;
@@ -74,6 +81,8 @@ export class RepoHydrator {
   private repoConfig: RepoConfigFile = createDefaultRepoConfig();
   private settings: RepoSettingsFile = createDefaultRepoSettings();
   private databases: RepoDatabasesFile = createDefaultRepoDatabases(true);
+  private networkSecurityFile: RepoNetworkSecurityFile =
+    createDefaultRepoNetworkSecurity('allow-all');
   private authFile: RepoAuthFile | null = null;
   private secrets: DecryptedRepoSecrets = {};
   private readonly fileRevisions = new Map<string, string>();
@@ -131,6 +140,17 @@ export class RepoHydrator {
       this.databases = createDefaultRepoDatabases(true);
     }
 
+    // Hydrate security-network.json (or keep permissive local default until configured)
+    const netControlFile = await input.provider.readControlFile(
+      CONTROL_PLANE_PATHS.SECURITY_NETWORK
+    );
+    if (netControlFile) {
+      this.fileRevisions.set(CONTROL_PLANE_PATHS.SECURITY_NETWORK, netControlFile.revision);
+      this.networkSecurityFile = validateRepoNetworkSecurity(JSON.parse(netControlFile.content));
+    } else {
+      this.networkSecurityFile = createDefaultRepoNetworkSecurity('allow-all');
+    }
+
     // Hydrate collection schemas across registered databases
     const schemaCount = await this.loadAllSchemas();
 
@@ -138,13 +158,7 @@ export class RepoHydrator {
     const authControl = await input.provider.readControlFile(CONTROL_PLANE_PATHS.AUTH);
     if (authControl) {
       this.fileRevisions.set(CONTROL_PLANE_PATHS.AUTH, authControl.revision);
-      const parsedAuth = JSON.parse(authControl.content) as RepoAuthFile;
-      if (parsedAuth.version !== AUTH_FILE_VERSION) {
-        throw new ConfigurationError(
-          `Unsupported .gitdb/auth.json version: ${String(parsedAuth.version)}.`
-        );
-      }
-      this.authFile = parsedAuth;
+      this.authFile = validateRepoAuth(JSON.parse(authControl.content));
     } else if (input.initialAdminAuth) {
       this.authFile = {
         version: AUTH_FILE_VERSION,
@@ -193,6 +207,7 @@ export class RepoHydrator {
       repoConfig: this.repoConfig,
       settings: this.settings,
       databases: this.databases,
+      networkSecurity: this.networkSecurityFile,
       auth: this.authFile,
       secrets: this.secrets,
       schemaCount,
@@ -206,6 +221,7 @@ export class RepoHydrator {
     this.repoConfig = createDefaultRepoConfig();
     this.settings = createDefaultRepoSettings();
     this.databases = createDefaultRepoDatabases(true);
+    this.networkSecurityFile = createDefaultRepoNetworkSecurity('allow-all');
 
     await this.writeSerializedControlFile(
       CONTROL_PLANE_PATHS.CONFIG,
@@ -220,6 +236,11 @@ export class RepoHydrator {
     await this.writeSerializedControlFile(
       CONTROL_PLANE_PATHS.DATABASES,
       JSON.stringify(this.databases, null, 2) + '\n',
+      { kind: 'absent' }
+    );
+    await this.writeSerializedControlFile(
+      CONTROL_PLANE_PATHS.SECURITY_NETWORK,
+      JSON.stringify(this.networkSecurityFile, null, 2) + '\n',
       { kind: 'absent' }
     );
 
@@ -256,6 +277,7 @@ export class RepoHydrator {
       repoConfig: this.repoConfig,
       settings: this.settings,
       databases: this.databases,
+      networkSecurity: this.networkSecurityFile,
       auth: this.authFile,
       secrets: this.secrets,
       schemaCount: 0,
@@ -359,9 +381,13 @@ export class RepoHydrator {
     return validated;
   }
 
-  public async ensureDatabaseRegistered(database: string): Promise<RepoDatabasesFile> {
+  public async ensureDatabaseRegistered(
+    database: string,
+    schemaMode?: SchemaGovernanceMode
+  ): Promise<RepoDatabasesFile> {
     const validDb = validateDatabaseName(database);
-    if (this.databases.databases[validDb]) {
+    const existing = this.databases.databases[validDb];
+    if (existing && (schemaMode === undefined || existing.schemaMode === schemaMode)) {
       return this.databases;
     }
     const next: RepoDatabasesFile = {
@@ -370,28 +396,67 @@ export class RepoHydrator {
         ...this.databases.databases,
         [validDb]: {
           name: validDb,
-          createdAt: new Date().toISOString(),
+          createdAt: existing?.createdAt ?? new Date().toISOString(),
+          ...(existing?.legacyRootLayout !== undefined
+            ? { legacyRootLayout: existing.legacyRootLayout }
+            : {}),
+          ...(schemaMode !== undefined
+            ? { schemaMode }
+            : existing?.schemaMode !== undefined
+              ? { schemaMode: existing.schemaMode }
+              : {}),
         },
       },
     };
     return this.saveDatabases(next);
   }
 
-  public async saveSchema(
+  public resolveSchemaControlPath(
     collection: string,
-    schema: Schema,
     database = DEFAULT_DATABASE_NAME
-  ): Promise<void> {
+  ): { database: string; collection: string; isLegacyDefault: boolean; path: string } {
     const validDb = validateDatabaseName(database);
     const validCollection = validateCollectionName(collection);
-    await this.ensureDatabaseRegistered(validDb);
-
     const isLegacyDefault =
       validDb === DEFAULT_DATABASE_NAME &&
       (this.databases.databases[DEFAULT_DATABASE_NAME]?.legacyRootLayout ?? true);
     const path = isLegacyDefault
       ? `${CONTROL_PLANE_PATHS.SCHEMAS_DIR}/${validCollection}.json`
       : `${CONTROL_PLANE_PATHS.DATABASES_DIR}/${validDb}/schemas/${validCollection}.json`;
+    return { database: validDb, collection: validCollection, isLegacyDefault, path };
+  }
+
+  public getSchemaRevision(
+    collection: string,
+    database = DEFAULT_DATABASE_NAME
+  ): string | undefined {
+    const resolved = this.resolveSchemaControlPath(collection, database);
+    return this.fileRevisions.get(resolved.path);
+  }
+
+  public async saveSchema(
+    collection: string,
+    schema: Schema,
+    database = DEFAULT_DATABASE_NAME,
+    expectedRevision?: string
+  ): Promise<{ revision?: string | undefined }> {
+    const {
+      database: validDb,
+      collection: validCollection,
+      isLegacyDefault,
+      path,
+    } = this.resolveSchemaControlPath(collection, database);
+    await this.ensureDatabaseRegistered(validDb);
+
+    if (expectedRevision !== undefined) {
+      const currentRev = this.fileRevisions.get(path);
+      if (!currentRev || currentRev !== expectedRevision) {
+        throw new PreconditionFailedError('Schema revision does not match If-Match.', {
+          expectedRevision,
+          currentRevision: currentRev,
+        });
+      }
+    }
 
     const record: RepoSchemaFile = {
       ...(isLegacyDefault ? {} : { database: validDb }),
@@ -399,8 +464,13 @@ export class RepoHydrator {
       schema: schema.toSerializableSchema(),
       updatedAt: new Date().toISOString(),
     };
-    await this.writeSerializedControlFile(path, JSON.stringify(record, null, 2) + '\n');
+    await this.writeSerializedControlFile(
+      path,
+      JSON.stringify(record, null, 2) + '\n',
+      expectedRevision !== undefined ? { kind: 'revision', revision: expectedRevision } : undefined
+    );
     this.schemas?.set(validCollection, schema, validDb);
+    return { revision: this.fileRevisions.get(path) };
   }
 
   public async saveAuthState(auth: RepoAuthFile): Promise<void> {
@@ -430,9 +500,22 @@ export class RepoHydrator {
   /**
    * Reloads `.gitdb/*` control-plane files modified externally on GitHub (triggered by change detection).
    */
+  public async saveNetworkSecurity(
+    policy: RepoNetworkSecurityFile
+  ): Promise<RepoNetworkSecurityFile> {
+    const validated = validateRepoNetworkSecurity(policy);
+    await this.writeSerializedControlFile(
+      CONTROL_PLANE_PATHS.SECURITY_NETWORK,
+      JSON.stringify(validated, null, 2) + '\n'
+    );
+    this.networkSecurityFile = validated;
+    return validated;
+  }
+
   public async reloadChangedControlPaths(changedPaths: readonly string[]): Promise<{
     reloadedSettings: boolean;
     reloadedDatabases: boolean;
+    reloadedNetworkSecurity: boolean;
     reloadedAuth: boolean;
     reloadedSchemas: string[];
   }> {
@@ -440,6 +523,7 @@ export class RepoHydrator {
       return {
         reloadedSettings: false,
         reloadedDatabases: false,
+        reloadedNetworkSecurity: false,
         reloadedAuth: false,
         reloadedSchemas: [],
       };
@@ -447,6 +531,7 @@ export class RepoHydrator {
 
     let reloadedSettings = false;
     let reloadedDatabases = false;
+    let reloadedNetworkSecurity = false;
     let reloadedAuth = false;
     const reloadedSchemas: string[] = [];
 
@@ -465,11 +550,18 @@ export class RepoHydrator {
           this.databases = validateRepoDatabases(JSON.parse(file.content));
           reloadedDatabases = true;
         }
+      } else if (path === CONTROL_PLANE_PATHS.SECURITY_NETWORK) {
+        const file = await this.provider.readControlFile(path);
+        if (file) {
+          this.fileRevisions.set(path, file.revision);
+          this.networkSecurityFile = validateRepoNetworkSecurity(JSON.parse(file.content));
+          reloadedNetworkSecurity = true;
+        }
       } else if (path === CONTROL_PLANE_PATHS.AUTH) {
         const file = await this.provider.readControlFile(path);
         if (file) {
           this.fileRevisions.set(path, file.revision);
-          this.authFile = JSON.parse(file.content) as RepoAuthFile;
+          this.authFile = validateRepoAuth(JSON.parse(file.content));
           reloadedAuth = true;
         }
       } else if (path.startsWith(`${CONTROL_PLANE_PATHS.SCHEMAS_DIR}/`) && path.endsWith('.json')) {
@@ -501,7 +593,17 @@ export class RepoHydrator {
       }
     }
 
-    return { reloadedSettings, reloadedDatabases, reloadedAuth, reloadedSchemas };
+    return {
+      reloadedSettings,
+      reloadedDatabases,
+      reloadedNetworkSecurity,
+      reloadedAuth,
+      reloadedSchemas,
+    };
+  }
+
+  public getNetworkSecurityFile(): RepoNetworkSecurityFile {
+    return this.networkSecurityFile;
   }
 
   public getDatabasesFile(): RepoDatabasesFile {

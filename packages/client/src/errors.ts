@@ -52,13 +52,40 @@ export class GitDBNotFoundError extends GitDBClientError {
 }
 
 export class GitDBConflictError extends GitDBClientError {
-  constructor(message = 'Repository write conflict.', details?: Record<string, unknown>) {
+  constructor(
+    message = 'Repository write conflict.',
+    details?: Record<string, unknown>,
+    code = 'CONFLICT'
+  ) {
     super(message, {
       status: 409,
-      code: 'CONFLICT',
+      code,
       retryable: false,
       details,
     });
+  }
+}
+
+export class GitDBUniqueConstraintError extends GitDBConflictError {
+  public readonly indexName?: string | undefined;
+  public readonly fields?: string[] | undefined;
+  public readonly existingId?: string | undefined;
+
+  constructor(message = 'Unique constraint violation.', details?: Record<string, unknown>) {
+    super(message, details, 'UNIQUE_CONSTRAINT_VIOLATION');
+    if (details) {
+      if (typeof details['indexName'] === 'string') this.indexName = details['indexName'];
+      if (Array.isArray(details['fields'])) {
+        this.fields = details['fields'].filter((f): f is string => typeof f === 'string');
+      }
+      if (typeof details['existingId'] === 'string') this.existingId = details['existingId'];
+    }
+  }
+}
+
+export class GitDBReferentialIntegrityError extends GitDBConflictError {
+  constructor(message = 'Referential integrity conflict.', details?: Record<string, unknown>) {
+    super(message, details, 'REFERENTIAL_INTEGRITY_CONFLICT');
   }
 }
 
@@ -82,15 +109,40 @@ export class GitDBValidationError extends GitDBClientError {
   constructor(
     message = 'Validation failed.',
     issues: readonly ValidationIssue[] = [],
-    details?: Record<string, unknown>
+    details?: Record<string, unknown>,
+    code = 'VALIDATION_ERROR'
   ) {
     super(message, {
       status: 422,
-      code: 'VALIDATION_ERROR',
+      code,
       retryable: false,
       details,
     });
     this.issues = issues;
+  }
+}
+
+export class GitDBInvalidReferenceError extends GitDBValidationError {
+  constructor(message = 'Referenced document does not exist.', details?: Record<string, unknown>) {
+    super(message, [], details, 'INVALID_REFERENCE');
+  }
+}
+
+export class GitDBCascadeLimitError extends GitDBValidationError {
+  constructor(
+    message = 'Cascade delete exceeded configured limit.',
+    details?: Record<string, unknown>
+  ) {
+    super(message, [], details, 'CASCADE_LIMIT_EXCEEDED');
+  }
+}
+
+export class GitDBQueryScanLimitError extends GitDBValidationError {
+  constructor(
+    message = 'Query scan exceeded configured limit.',
+    details?: Record<string, unknown>
+  ) {
+    super(message, [], details, 'QUERY_SCAN_LIMIT_EXCEEDED');
   }
 }
 
@@ -187,10 +239,26 @@ export async function parseServerErrorResponse(response: Response): Promise<GitD
     case 404:
       return new GitDBNotFoundError(message);
     case 409:
+      if (code === 'UNIQUE_CONSTRAINT_VIOLATION') {
+        return new GitDBUniqueConstraintError(message, details);
+      }
+      if (code === 'REFERENTIAL_INTEGRITY_CONFLICT') {
+        return new GitDBReferentialIntegrityError(message, details);
+      }
       return new GitDBConflictError(message, details);
     case 412:
       return new GitDBPreconditionError(message, details);
     case 422:
+      if (code === 'INVALID_REFERENCE') {
+        return new GitDBInvalidReferenceError(message, details);
+      }
+      if (code === 'CASCADE_LIMIT_EXCEEDED') {
+        return new GitDBCascadeLimitError(message, details);
+      }
+      if (code === 'QUERY_SCAN_LIMIT_EXCEEDED') {
+        return new GitDBQueryScanLimitError(message, details);
+      }
+      return new GitDBValidationError(message, issues, details);
     case 400:
     case 413:
       return new GitDBValidationError(message, issues, details);

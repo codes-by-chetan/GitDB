@@ -1,6 +1,6 @@
 # TASK-106: Implement `BlockList` CIDR Matcher & `.gitdb/security-network.json`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-032](./US-032-ip-whitelisting-and-network-access.md)
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Blocked By:** `US-019`

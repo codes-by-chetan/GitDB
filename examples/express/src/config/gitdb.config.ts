@@ -1,4 +1,4 @@
-import { GitDB, type GitDBDatabase, type Model } from '@gitdb/client';
+import { GitDB, type GitDBDatabase, type ModelConstructor } from '@gitdb/client';
 import {
   NOTE_COLLECTION,
   noteSchema,
@@ -13,8 +13,9 @@ export interface GitDBContext {
   config: EnvConfig;
   db: GitDB;
   database: GitDBDatabase;
-  UserModel: Model<UserDocument>;
-  NoteModel: Model<NoteDocument>;
+  UserModel: ModelConstructor<UserDocument>;
+  NoteModel: ModelConstructor<NoteDocument>;
+  ensureSchemasSynced: () => Promise<void>;
 }
 
 export interface CreateGitDBContextOptions {
@@ -34,8 +35,32 @@ export function createGitDBContext(
   });
 
   const database = db.useDb(config.gitdbDatabase);
-  const UserModel = database.model(USER_COLLECTION, userSchema) as unknown as Model<UserDocument>;
-  const NoteModel = database.model(NOTE_COLLECTION, noteSchema) as unknown as Model<NoteDocument>;
+  const UserModel = database.model(
+    USER_COLLECTION,
+    userSchema
+  ) as unknown as ModelConstructor<UserDocument>;
+  const NoteModel = database.model(
+    NOTE_COLLECTION,
+    noteSchema
+  ) as unknown as ModelConstructor<NoteDocument>;
+
+  let schemaSyncPromise: Promise<void> | null = null;
+  let schemasSynced = false;
+
+  const ensureSchemasSynced = async (): Promise<void> => {
+    if (schemasSynced) return;
+    if (!schemaSyncPromise) {
+      schemaSyncPromise = database
+        .syncSchemas({ strategy: 'update' })
+        .then(() => {
+          schemasSynced = true;
+        })
+        .finally(() => {
+          schemaSyncPromise = null;
+        });
+    }
+    await schemaSyncPromise;
+  };
 
   return {
     config,
@@ -43,5 +68,6 @@ export function createGitDBContext(
     database,
     UserModel,
     NoteModel,
+    ensureSchemasSynced,
   };
 }

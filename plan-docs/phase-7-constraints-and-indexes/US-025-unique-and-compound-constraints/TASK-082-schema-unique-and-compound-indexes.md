@@ -1,6 +1,6 @@
 # TASK-082: Add Unique & Compound Index Schema Syntax in `@gitdb/schema`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-025](./US-025-unique-and-compound-constraints.md)
 - **Phase:** Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 - **Blocked By:** `US-020`, `US-023`

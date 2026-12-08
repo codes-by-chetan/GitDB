@@ -1,6 +1,6 @@
 # US-031: Database Users & Fine-Grained Role-Based Access Control
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Priority:** High (Wave 10 — Track C)
 - **Blocked By:** `US-020`
@@ -37,6 +37,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-103` | Design `.gitdb/auth.json` v2 DB Users, Built-in/Custom Roles & evaluator | Pending | `packages/core/src/storage/repo-files.ts`, `apps/server/src/auth/rbac.ts` | [TASK-103](./TASK-103-db-users-and-rbac-model.md) |
-| `TASK-104` | Wire DB User authentication & unified RBAC checks in Server & Client SDK | Pending | `apps/server/src/middleware/auth.ts`, `routes/`, `packages/client/src/` | [TASK-104](./TASK-104-unified-rbac-enforcement-and-sdk.md) |
-| `TASK-105` | Add Admin DB Users/Roles routes & privilege-escalation security tests | Pending | `apps/server/src/routes/admin-security.ts`, `tests/security/` | [TASK-105](./TASK-105-admin-rbac-routes-and-security-tests.md) |
+| `TASK-103` | Design `.gitdb/auth.json` v2 DB Users, Built-in/Custom Roles & evaluator | Done | `packages/core/src/storage/repo-files.ts`, `apps/server/src/auth/rbac.ts` | [TASK-103](./TASK-103-db-users-and-rbac-model.md) |
+| `TASK-104` | Wire DB User authentication & unified RBAC checks in Server & Client SDK | Done | `apps/server/src/middleware/auth.ts`, `routes/`, `packages/client/src/` | [TASK-104](./TASK-104-unified-rbac-enforcement-and-sdk.md) |
+| `TASK-105` | Add Admin DB Users/Roles routes & privilege-escalation security tests | Done | `apps/server/src/routes/admin-security.ts`, `tests/security/` | [TASK-105](./TASK-105-admin-rbac-routes-and-security-tests.md) |

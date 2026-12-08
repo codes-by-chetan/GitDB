@@ -14,7 +14,21 @@ class ExpressTestGitHubMock {
   public baseUrl = '';
   private seq = 1;
   private commitSeq = 1;
-  private readonly files = new Map<string, BlobRecord>();
+  private headCommitSha = createHash('sha1').update('express-commit-1').digest('hex');
+  private headTreeSha = createHash('sha1').update('express-tree-1').digest('hex');
+  private files = new Map<string, BlobRecord>();
+  private readonly blobs = new Map<string, string>();
+  private readonly trees = new Map<string, Map<string, BlobRecord>>();
+  private readonly commits = new Map<string, string>();
+
+  constructor() {
+    this.trees.set(this.headTreeSha, new Map());
+    this.commits.set(this.headCommitSha, this.headTreeSha);
+  }
+
+  private sha1Hex(val: string): string {
+    return createHash('sha1').update(val).digest('hex');
+  }
 
   public async start(): Promise<void> {
     await new Promise<void>((resolve) => {
@@ -66,21 +80,94 @@ class ExpressTestGitHubMock {
     }
 
     if (path === '/repos/alice/express-data/git/ref/heads/main' && method === 'GET') {
-      this.send(res, 200, { object: { sha: this.commitSeq.toString(16).padStart(40, 'c') } });
+      this.send(res, 200, { object: { sha: this.headCommitSha } });
+      return;
+    }
+
+    if (path === '/repos/alice/express-data/git/refs/heads/main' && method === 'PATCH') {
+      const body = await this.readJson(req);
+      const nextCommitSha = typeof body['sha'] === 'string' ? body['sha'] : '';
+      const nextTreeSha = this.commits.get(nextCommitSha);
+      const nextTree = nextTreeSha ? this.trees.get(nextTreeSha) : undefined;
+      if (!nextTreeSha || !nextTree) {
+        this.send(res, 422, { message: 'Invalid commit SHA' });
+        return;
+      }
+      this.headCommitSha = nextCommitSha;
+      this.headTreeSha = nextTreeSha;
+      this.files = new Map(nextTree);
+      this.send(res, 200, { object: { sha: this.headCommitSha } });
+      return;
+    }
+
+    if (path === '/repos/alice/express-data/git/blobs' && method === 'POST') {
+      const body = await this.readJson(req);
+      const content = typeof body['content'] === 'string' ? body['content'] : '';
+      const encoding = typeof body['encoding'] === 'string' ? body['encoding'] : 'utf8';
+      const contentBase64 =
+        encoding === 'base64' ? content : Buffer.from(content, 'utf8').toString('base64');
+      const blobSha = this.sha1Hex(`blob-${++this.seq}-${contentBase64}`);
+      this.blobs.set(blobSha, contentBase64);
+      this.send(res, 201, { sha: blobSha });
+      return;
+    }
+
+    if (path === '/repos/alice/express-data/git/trees' && method === 'POST') {
+      const body = await this.readJson(req);
+      const baseTreeSha =
+        typeof body['base_tree'] === 'string' ? body['base_tree'] : this.headTreeSha;
+      const nextSnapshot = new Map(this.trees.get(baseTreeSha) ?? this.files);
+      const entries = Array.isArray(body['tree'])
+        ? (body['tree'] as Array<{ path: string; sha: string | null }>)
+        : [];
+      for (const entry of entries) {
+        if (entry.sha === null) {
+          nextSnapshot.delete(entry.path);
+        } else {
+          nextSnapshot.set(entry.path, {
+            sha: entry.sha,
+            contentBase64: this.blobs.get(entry.sha) ?? '',
+          });
+        }
+      }
+      const nextTreeSha = this.sha1Hex(`tree-${++this.commitSeq}`);
+      this.trees.set(nextTreeSha, nextSnapshot);
+      this.send(res, 201, { sha: nextTreeSha });
+      return;
+    }
+
+    if (path === '/repos/alice/express-data/git/commits' && method === 'POST') {
+      const body = await this.readJson(req);
+      const treeSha = typeof body['tree'] === 'string' ? body['tree'] : '';
+      const commitSha = this.sha1Hex(`commit-${++this.commitSeq}`);
+      this.commits.set(commitSha, treeSha);
+      this.send(res, 201, { sha: commitSha, tree: { sha: treeSha } });
       return;
     }
 
     if (path.startsWith('/repos/alice/express-data/git/commits/') && method === 'GET') {
+      const requested = path.split('/').pop()!;
       this.send(res, 200, {
-        sha: this.commitSeq.toString(16).padStart(40, 'c'),
-        tree: { sha: this.commitSeq.toString(16).padStart(40, 'f') },
+        sha: requested,
+        tree: { sha: this.commits.get(requested) ?? this.headTreeSha },
       });
+      return;
+    }
+
+    if (path.startsWith('/repos/alice/express-data/git/blobs/') && method === 'GET') {
+      const requested = path.split('/').pop()!;
+      const contentBase64 = this.blobs.get(requested);
+      if (contentBase64 === undefined) {
+        this.send(res, 404, { message: 'Not Found' });
+        return;
+      }
+      this.send(res, 200, { content: contentBase64, encoding: 'base64' });
       return;
     }
 
     if (path.startsWith('/repos/alice/express-data/git/trees/') && method === 'GET') {
       const requestedSha = path.split('/').pop()!;
-      const rootSha = this.commitSeq.toString(16).padStart(40, 'f');
+      const rootSha = this.headTreeSha;
       const shaToDir = new Map<string, string>([[rootSha, '']]);
       for (const f of this.files.keys()) {
         const parts = f.split('/');
@@ -169,13 +256,20 @@ class ExpressTestGitHubMock {
         this.commitSeq++;
         const newSha = this.seq.toString(16).padStart(40, 'b');
         const cSha = this.commitSeq.toString(16).padStart(40, 'c');
+        const contentBase64 = typeof body['content'] === 'string' ? body['content'] : '';
+        this.blobs.set(newSha, contentBase64);
         this.files.set(filePath, {
           sha: newSha,
-          contentBase64: typeof body['content'] === 'string' ? body['content'] : '',
+          contentBase64,
         });
+        const tSha = this.sha1Hex(`tree-${this.commitSeq}`);
+        this.trees.set(tSha, new Map(this.files));
+        this.commits.set(cSha, tSha);
+        this.headCommitSha = cSha;
+        this.headTreeSha = tSha;
         this.send(res, existing ? 200 : 201, {
           content: { sha: newSha },
-          commit: { sha: cSha, tree: { sha: this.commitSeq.toString(16).padStart(40, 'f') } },
+          commit: { sha: cSha, tree: { sha: tSha } },
         });
         return;
       }
@@ -190,10 +284,16 @@ class ExpressTestGitHubMock {
         }
         this.files.delete(filePath);
         this.commitSeq++;
+        const cSha = this.commitSeq.toString(16).padStart(40, 'c');
+        const tSha = this.sha1Hex(`tree-${this.commitSeq}`);
+        this.trees.set(tSha, new Map(this.files));
+        this.commits.set(cSha, tSha);
+        this.headCommitSha = cSha;
+        this.headTreeSha = tSha;
         this.send(res, 200, {
           commit: {
-            sha: this.commitSeq.toString(16).padStart(40, 'c'),
-            tree: { sha: this.commitSeq.toString(16).padStart(40, 'f') },
+            sha: cSha,
+            tree: { sha: tSha },
           },
         });
         return;
@@ -217,6 +317,8 @@ describe('Express layered example app + interactive UI + GitDB integration', () 
   let gitdbClose: (() => Promise<void>) | null = null;
   let expressClose: (() => Promise<void>) | null = null;
   let expressBaseUrl = '';
+  let gitdbEndpointUrl = '';
+  let expressApiKey = '';
 
   beforeAll(async () => {
     await gh.start();
@@ -238,10 +340,18 @@ describe('Express layered example app + interactive UI + GitDB integration', () 
 
     const { plaintextKey } = await runtime.createApiKey({
       name: 'express-example-test',
-      scopes: ['collections:read', 'documents:read', 'documents:write', 'documents:delete'],
+      scopes: [
+        'collections:read',
+        'schemas:write',
+        'documents:read',
+        'documents:write',
+        'documents:delete',
+      ],
     });
 
     const gitdbEndpoint = await gitdbApp.listen({ port: 0, host: '127.0.0.1' });
+    gitdbEndpointUrl = gitdbEndpoint;
+    expressApiKey = plaintextKey;
     gitdbClose = () => gitdbApp.close();
 
     const { app: expressApp } = createExpressApp({
@@ -399,6 +509,38 @@ describe('Express layered example app + interactive UI + GitDB integration', () 
     const noteId = createdNoteJson.data.note.id;
     const noteRev1 = createdNoteJson.data.note.revision;
 
+    // Listing & single-note GET populate owner details cleanly without exposing passwordHash
+    const listMineRes = await fetch(`${expressBaseUrl}/api/v1/notes?scope=mine`, {
+      headers: { cookie: adminCookie },
+    });
+    expect(listMineRes.status).toBe(200);
+    const listMineJson = (await listMineRes.json()) as JsonEnvelope<{
+      items: Array<{
+        id: string;
+        ownerId: string;
+        owner?: { _id: string; name?: string; email?: string; passwordHash?: unknown };
+      }>;
+    }>;
+    expect(listMineJson.data.items).toHaveLength(1);
+    expect(listMineJson.data.items[0]?.owner?.email).toBe('alice@example.com');
+    expect(listMineJson.data.items[0]?.owner?.passwordHash).toBeUndefined();
+
+    // Create a note owned by Bob to verify atomic cascade delete when Bob's user account is deleted
+    const bobNoteRes = await fetch(`${expressBaseUrl}/api/v1/notes`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${memberToken}`,
+      },
+      body: JSON.stringify({
+        title: 'Bob Cascade Note',
+        content: 'Will be removed atomically when Bob is deleted',
+      }),
+    });
+    expect(bobNoteRes.status).toBe(201);
+    const bobNoteId = ((await bobNoteRes.json()) as JsonEnvelope<{ note: { id: string } }>).data
+      .note.id;
+
     // Cross-user isolation: Bob cannot read Alice's note
     const bobReadAliceNote = await fetch(`${expressBaseUrl}/api/v1/notes/${noteId}`, {
       headers: { authorization: `Bearer ${memberToken}` },
@@ -475,6 +617,17 @@ describe('Express layered example app + interactive UI + GitDB integration', () 
     });
     expect(deleteNoteRes.status).toBe(200);
 
+    // Deleting Bob's user account cascades deletion of Bob's note in GitDB cleanly
+    const deleteBobRes = await fetch(`${expressBaseUrl}/api/v1/users/${memberJson.data.user.id}`, {
+      method: 'DELETE',
+      headers: { cookie: adminCookie },
+    });
+    expect(deleteBobRes.status).toBe(200);
+    const bobNoteAfterDelete = await fetch(`${expressBaseUrl}/api/v1/notes/${bobNoteId}`, {
+      headers: { cookie: adminCookie },
+    });
+    expect(bobNoteAfterDelete.status).toBe(404);
+
     // Logout revokes current admin session token immediately
     const logoutRes = await fetch(`${expressBaseUrl}/api/v1/auth/logout`, {
       method: 'POST',
@@ -486,5 +639,41 @@ describe('Express layered example app + interactive UI + GitDB integration', () 
       headers: { cookie: adminCookie },
     });
     expect(afterLogoutMe.status).toBe(401);
+
+    // Concurrent duplicate registration across two independent Express instances rejects 409 at DB level
+    const secondaryExpress = createExpressApp({
+      envOverrides: {
+        gitdbUrl: gitdbEndpointUrl,
+        gitdbApiKey: expressApiKey,
+        hasConfiguredApiKey: true,
+        authSecret: randomBytes(32).toString('hex'),
+        isEphemeralAuthSecret: false,
+      },
+    });
+    const [racePrimary, raceSecondary] = await Promise.allSettled([
+      fetch(`${expressBaseUrl}/api/v1/auth/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Race Primary',
+          email: 'CrossInstance@Example.com',
+          password: 'Password123!',
+        }),
+      }).then((r) => r.status),
+      secondaryExpress.services.authService.register({
+        name: 'Race Secondary',
+        email: 'crossinstance@example.com',
+        password: 'Password123!',
+      }),
+    ]);
+
+    const primaryWon = racePrimary.status === 'fulfilled' && racePrimary.value === 201;
+    const secondaryWon = raceSecondary.status === 'fulfilled';
+    expect(Number(primaryWon) + Number(secondaryWon)).toBe(1);
+    if (primaryWon) {
+      expect(raceSecondary.status).toBe('rejected');
+    } else {
+      expect(racePrimary.status === 'fulfilled' ? racePrimary.value : 0).toBe(409);
+    }
   });
 });

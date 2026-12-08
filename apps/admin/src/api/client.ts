@@ -110,6 +110,107 @@ export interface DatabaseSummaryDto {
   name: string;
   createdAt: string | null;
   legacyRootLayout: boolean;
+  schemaMode?: 'flex' | 'strict';
+}
+
+export interface CollectionAuditResultDto {
+  database: string;
+  collection: string;
+  hasSchema: boolean;
+  schemaMode: 'flex' | 'strict';
+  scanned: number;
+  validCount: number;
+  invalidCount: number;
+  truncated: boolean;
+  nextCursor?: string;
+  invalidSamples: Array<{
+    _id: string;
+    issues: Array<{ path: string; message: string; code: string }>;
+  }>;
+}
+
+export interface IndexRebuildResultDto {
+  database: string;
+  collection: string;
+  dryRun: boolean;
+  rebuilt: boolean;
+  scannedDocuments: number;
+  validMarkers: number;
+  missingMarkers: string[];
+  staleMarkers: string[];
+  duplicates: Array<{
+    indexName: string;
+    fields: Record<string, unknown>;
+    docIds: string[];
+  }>;
+  commitSha?: string;
+}
+
+export interface DbRoleAssignmentDto {
+  role: string;
+  db: string;
+}
+
+export interface DbPrivilegeDto {
+  resource: {
+    db: string;
+    collection?: string;
+  };
+  actions: string[];
+}
+
+export interface DbUserSummaryDto {
+  id: string;
+  username: string;
+  authDatabase: string;
+  roles: DbRoleAssignmentDto[];
+  disabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BuiltInRoleDto {
+  role: string;
+  scope: string;
+  description: string;
+  actions: string[];
+}
+
+export interface CustomRoleDto {
+  role: string;
+  db: string;
+  privileges: DbPrivilegeDto[];
+  inheritedRoles: DbRoleAssignmentDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DbRolesResponseDto {
+  builtInRoles: BuiltInRoleDto[];
+  customRoles: CustomRoleDto[];
+}
+
+export type IpRuleScopeDto = 'all' | 'data-api' | 'admin-ui';
+export type NetworkAclModeDto = 'allow-all' | 'allowlist';
+
+export interface IpAllowlistRuleDto {
+  id: string;
+  cidr: string;
+  comment?: string;
+  scope: IpRuleScopeDto;
+  enabled: boolean;
+  expiresAt?: string;
+  createdAt: string;
+}
+
+export interface NetworkPolicyResponseDto {
+  version: number;
+  mode: NetworkAclModeDto;
+  trustedProxyCidrs: string[];
+  rules: IpAllowlistRuleDto[];
+  updatedAt: string;
+  detectedClientIp: string;
+  bypassEnvActive: boolean;
 }
 
 export class AdminApiError extends Error {

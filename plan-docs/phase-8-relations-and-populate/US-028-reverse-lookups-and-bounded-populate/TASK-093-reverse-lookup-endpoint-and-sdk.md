@@ -1,6 +1,6 @@
 # TASK-093: Implement `findByRef` Reverse-Reference Listing Endpoint & SDK Method
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-028](./US-028-reverse-lookups-and-bounded-populate.md)
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Blocked By:** `US-027`

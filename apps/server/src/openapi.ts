@@ -306,6 +306,181 @@ export function buildOpenApiSpec(serverUrl = '/'): Record<string, unknown> {
           },
         },
       },
+      '/api/v1/collections/{collection}/documents/{id}/references/{childCollection}': {
+        get: {
+          tags: ['Documents'],
+          summary: 'List referencing child documents via O(1) reverse-reference index',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'childCollection', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'field', in: 'query', schema: { type: 'string' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+            { name: 'includeValues', in: 'query', schema: { type: 'boolean' } },
+            { name: 'populate', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Paginated referencing children' },
+            '401': errorResponse('Unauthorized'),
+            '403': errorResponse('Forbidden on parent, child, or populate target collection'),
+            '422': errorResponse('Invalid identifier or populate spec'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/lookup': {
+        post: {
+          tags: ['Documents'],
+          summary: 'O(1) lookup using declared unique or secondary index',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Matched indexed document(s)' },
+            '404': errorResponse('Unique match not found'),
+            '422': errorResponse('Unindexed filter or invalid payload'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/find': {
+        post: {
+          tags: ['Documents'],
+          summary:
+            'Bounded Mongo-style query with index planning, projection, sort, skip, limit, and single-hop populate',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Query result page' },
+            '403': errorResponse('Forbidden or unauthorized populate target'),
+            '422': errorResponse('Invalid filter/regex or QUERY_SCAN_LIMIT_EXCEEDED'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/count': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Count documents matching bounded Mongo filter',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Matched document count' },
+            '422': errorResponse('Invalid filter or scan limit exceeded'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/insert-many': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Atomically insert multiple validated documents in one Git commit',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Inserted documents' },
+            '409': errorResponse('Unique constraint or duplicate _id conflict (all rolled back)'),
+            '422': errorResponse('Validation, reference, or batch limit error'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/update-one': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Update first matching document using Mongo update operators',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'If-Match', in: 'header', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Update result' },
+            '409': errorResponse('Unique or concurrent write conflict'),
+            '412': errorResponse('Stale If-Match revision'),
+            '422': errorResponse('Invalid update operator, schema error, or dangling ref'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/find-one-and-update': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Find and atomically update first matching document',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'If-Match', in: 'header', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Matched/updated document envelope' },
+            '422': errorResponse('Invalid filter or update operators'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/update-many': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Atomically update bounded matching documents using Mongo update operators',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Bulk update count' },
+            '409': errorResponse('Unique conflict (atomic rollback)'),
+            '422': errorResponse('Batch limit or validation failure'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/delete-one': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Delete first matching document with referential integrity',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'If-Match', in: 'header', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Delete result' },
+            '409': errorResponse('Referential integrity restrict conflict'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/find-one-and-delete': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Find and delete first matching document with referential integrity',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'If-Match', in: 'header', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Delete result and prior document' },
+            '409': errorResponse('Referential integrity restrict conflict'),
+          },
+        },
+      },
+      '/api/v1/collections/{collection}/delete-many': {
+        post: {
+          tags: ['Documents'],
+          summary: 'Atomically delete bounded matching documents with referential integrity',
+          security: apiKeySecurity,
+          parameters: [
+            { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'Bulk delete count' },
+            '409': errorResponse('Referential integrity conflict (all rolled back)'),
+            '422': errorResponse('Batch or cascade limit exceeded'),
+          },
+        },
+      },
     },
   };
 }

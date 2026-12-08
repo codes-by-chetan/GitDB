@@ -1,7 +1,12 @@
 import type { DocumentRecord } from '@gitdb/client';
 import type { GitDBContext } from '../config/gitdb.config.js';
 import type { AuthContext } from '../middlewares/auth.middleware.js';
-import type { NoteDocument, NoteStatus, NoteTag } from '../models/note.model.js';
+import type {
+  NoteDocument,
+  NoteStatus,
+  NoteTag,
+  PopulatedNoteOwner,
+} from '../models/note.model.js';
 import { ApiError } from '../utils/ApiError.js';
 
 export interface NoteRecordView {
@@ -12,6 +17,7 @@ export interface NoteRecordView {
   status: NoteStatus;
   ownerId: string;
   ownerEmail: string;
+  owner?: PopulatedNoteOwner | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
   revision: string;
@@ -40,16 +46,39 @@ export interface ListNotesQuery {
   cursor?: string | undefined;
 }
 
+function extractOwnerInfo(rawOwner: unknown): {
+  ownerId: string;
+  owner?: PopulatedNoteOwner | undefined;
+} {
+  if (typeof rawOwner === 'string') {
+    return { ownerId: rawOwner };
+  }
+  if (typeof rawOwner === 'object' && rawOwner !== null && !Array.isArray(rawOwner)) {
+    const obj = rawOwner as Record<string, unknown>;
+    const id = typeof obj['_id'] === 'string' ? obj['_id'] : '';
+    const owner: PopulatedNoteOwner = {
+      _id: id,
+      ...(typeof obj['name'] === 'string' ? { name: obj['name'] } : {}),
+      ...(typeof obj['email'] === 'string' ? { email: obj['email'] } : {}),
+      ...(typeof obj['role'] === 'string' ? { role: obj['role'] } : {}),
+    };
+    return { ownerId: id, owner };
+  }
+  return { ownerId: '' };
+}
+
 function toNoteView(record: DocumentRecord<NoteDocument>): NoteRecordView {
   const doc = record.document;
+  const { ownerId, owner } = extractOwnerInfo(doc['ownerId']);
   return {
     id: doc._id,
     title: doc.title,
     content: doc.content,
     tag: doc.tag,
     status: doc.status,
-    ownerId: doc.ownerId,
+    ownerId,
     ownerEmail: doc.ownerEmail,
+    ...(owner ? { owner } : {}),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
     revision: record.revision,
@@ -65,7 +94,8 @@ export class NoteService {
     if (authCtx.user.role === 'admin') {
       return;
     }
-    if (record.document.ownerId !== authCtx.user.id) {
+    const { ownerId } = extractOwnerInfo(record.document['ownerId']);
+    if (ownerId !== authCtx.user.id) {
       throw new ApiError(
         403,
         'You do not have permission to access another user’s note.',
@@ -75,15 +105,17 @@ export class NoteService {
   }
 
   public async createNote(authCtx: AuthContext, input: CreateNoteInput): Promise<NoteRecordView> {
-    const created = await this.gitdb.NoteModel.create({
-      title: input.title.trim(),
-      content: input.content.trim(),
+    await this.gitdb.ensureSchemasSynced();
+    const noteDoc = new this.gitdb.NoteModel({
+      title: input.title,
+      content: input.content,
       tag: input.tag ?? 'general',
       status: input.status ?? 'active',
       ownerId: authCtx.user.id,
       ownerEmail: authCtx.user.email,
     });
-    return toNoteView(created);
+    await noteDoc.save();
+    return toNoteView(noteDoc.toRecord());
   }
 
   public async listNotes(
@@ -95,6 +127,7 @@ export class NoteService {
     limit: number;
     scope: 'mine' | 'all';
   }> {
+    await this.gitdb.ensureSchemasSynced();
     const scope = query.scope ?? 'mine';
     if (scope === 'all' && authCtx.user.role !== 'admin') {
       throw new ApiError(
@@ -104,42 +137,41 @@ export class NoteService {
       );
     }
 
-    const page = await this.gitdb.NoteModel.list({
-      limit: query.limit ?? 20,
-      cursor: query.cursor,
-      includeValues: true,
-    });
-
-    const items: NoteRecordView[] = [];
-    for (const ref of page.items) {
-      if (!ref.document || !ref.revision) {
-        continue;
-      }
-      if (scope === 'mine' && ref.document.ownerId !== authCtx.user.id) {
-        continue;
-      }
-      if (query.status && ref.document.status !== query.status) {
-        continue;
-      }
-      items.push(
-        toNoteView({
-          document: ref.document,
-          revision: ref.revision,
-          path: ref.path,
-        })
-      );
+    const limit = query.limit ?? 20;
+    const filter: Record<string, unknown> = {
+      ...(scope === 'mine' ? { ownerId: authCtx.user.id } : {}),
+      ...(query.status ? { status: query.status } : {}),
+    };
+    const builder = this.gitdb.NoteModel.findPage(filter, { limit })
+      .sort({ createdAt: -1 })
+      .populate('ownerId', ['name', 'email', 'role']);
+    if (query.cursor) {
+      builder.cursor(query.cursor);
     }
+    const page = await builder;
+
+    const items = page.items.map((ref) =>
+      toNoteView({
+        document: ref.document,
+        revision: ref.revision,
+        path: ref.path,
+      })
+    );
 
     return {
       items,
       nextCursor: page.nextCursor,
-      limit: page.limit,
+      limit,
       scope,
     };
   }
 
   public async getNoteById(authCtx: AuthContext, noteId: string): Promise<NoteRecordView> {
-    const record = await this.gitdb.NoteModel.findById(noteId);
+    const record = await this.gitdb.NoteModel.findById(noteId).populate('ownerId', [
+      'name',
+      'email',
+      'role',
+    ]);
     if (!record) {
       throw new ApiError(404, `Note "${noteId}" was not found.`, 'NOTE_NOT_FOUND');
     }

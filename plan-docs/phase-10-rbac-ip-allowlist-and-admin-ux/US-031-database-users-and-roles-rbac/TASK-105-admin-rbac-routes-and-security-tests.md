@@ -1,6 +1,6 @@
 # TASK-105: Add Admin RBAC Routes & Privilege Escalation Security Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-031](./US-031-database-users-and-roles-rbac.md)
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Blocked By:** `TASK-104`

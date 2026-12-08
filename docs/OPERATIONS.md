@@ -58,9 +58,11 @@ GitDB defaults to **`constrained` (512 MB)** and self-inspects host and cgroup m
 
 ### What lives inside your private GitHub repository (`.gitdb/`)
 - `.gitdb/config.json` — format version, `sha256-prefix-1x2` / `2x2` layout, `collectionsRoot`
-- `.gitdb/settings.json` — memory profile, cache TTL/freshness policy, rate limits, timeouts
-- `.gitdb/schemas/*.json` — server-enforced collection schemas
-- `.gitdb/auth.json` — salted `scrypt` admin password hash and hashed API keys
+- `.gitdb/settings.json` — memory profile, cache TTL/freshness policy, rate limits, timeouts, query scan/batch caps
+- `.gitdb/databases.json` — logical database registry and per-DB `schemaMode` (`flex` | `strict`)
+- `.gitdb/security-network.json` — IPv4/IPv6 CIDR IP allowlist, scopes, trusted proxy CIDRs
+- `.gitdb/schemas/*.json` & `.gitdb/databases/<db>/schemas/*.json` — server-enforced Schema v2 definitions (constraints, unique/secondary indexes, `ref` relations)
+- `.gitdb/auth.json` — salted `scrypt` admin password hash, hashed API keys, database users & custom RBAC roles
 - `.gitdb/secrets.enc.json` — AES-256-GCM encrypted server session secrets
 
 ### Backup & Recovery Rules

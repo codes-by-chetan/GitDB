@@ -6,7 +6,14 @@ import {
   type SerializedSchema,
 } from '@gitdb/schema';
 import { GitDBHttpClient, type GitDBHttpOptions } from './http.js';
-import { Model, type InferSchemaType } from './model.js';
+import {
+  createConstructableModel,
+  type InferSchemaType,
+  type Model,
+  type ModelConstructor,
+  type SyncSchemaOptions,
+  type SyncSchemaResult,
+} from './model.js';
 
 export type GitDBClientConfig = GitDBHttpOptions;
 
@@ -19,6 +26,15 @@ export interface RemoteDatabaseSummary {
   name: string;
   createdAt: string | null;
   legacyRootLayout: boolean;
+}
+
+export interface SyncSchemasSummary {
+  database: string;
+  results: SyncSchemaResult[];
+  created: string[];
+  updated: string[];
+  unchanged: string[];
+  drift: string[];
 }
 
 /**
@@ -37,9 +53,14 @@ export class GitDBDatabase {
   public model<TSchema extends Schema>(
     collectionName: string,
     schema: TSchema
-  ): Model<InferSchemaType<TSchema>> {
+  ): ModelConstructor<InferSchemaType<TSchema>> {
     const validName = validateCollectionName(collectionName);
-    const model = new Model<InferSchemaType<TSchema>>(validName, schema, this.http, this.name);
+    const model = createConstructableModel<InferSchemaType<TSchema>>(
+      validName,
+      schema,
+      this.http,
+      this.name
+    );
     this.models.set(validName, model);
     return model;
   }
@@ -70,6 +91,34 @@ export class GitDBDatabase {
       signal,
     });
     return res.data.schema;
+  }
+
+  public async syncSchemas(options: SyncSchemaOptions = {}): Promise<SyncSchemasSummary> {
+    const results: SyncSchemaResult[] = [];
+    const created: string[] = [];
+    const updated: string[] = [];
+    const unchanged: string[] = [];
+    const drift: string[] = [];
+
+    const orderedNames = Array.from(this.models.keys()).sort();
+    for (const colName of orderedNames) {
+      const model = this.models.get(colName)!;
+      const synced = await model.syncSchema(options);
+      results.push(synced);
+      if (synced.status === 'created') created.push(colName);
+      else if (synced.status === 'updated') updated.push(colName);
+      else unchanged.push(colName);
+      if (synced.drifted) drift.push(colName);
+    }
+
+    return {
+      database: this.name,
+      results,
+      created,
+      updated,
+      unchanged,
+      drift,
+    };
   }
 }
 
@@ -113,7 +162,7 @@ export class GitDB {
   public model<TSchema extends Schema>(
     collectionName: string,
     schema: TSchema
-  ): Model<InferSchemaType<TSchema>> {
+  ): ModelConstructor<InferSchemaType<TSchema>> {
     return this.useDb(this.database).model(collectionName, schema);
   }
 
@@ -137,6 +186,10 @@ export class GitDB {
     signal?: AbortSignal
   ): Promise<SerializedSchema> {
     return this.useDb(this.database).getCollectionSchema(collectionName, signal);
+  }
+
+  public async syncSchemas(options: SyncSchemaOptions = {}): Promise<SyncSchemasSummary> {
+    return this.useDb(this.database).syncSchemas(options);
   }
 
   public async healthReady(

@@ -5,6 +5,11 @@ export type GitDBErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'PRECONDITION_FAILED'
+  | 'UNIQUE_CONSTRAINT_VIOLATION'
+  | 'INVALID_REFERENCE'
+  | 'REFERENTIAL_INTEGRITY_CONFLICT'
+  | 'CASCADE_LIMIT_EXCEEDED'
+  | 'QUERY_SCAN_LIMIT_EXCEEDED'
   | 'RATE_LIMITED'
   | 'SERVICE_UNAVAILABLE'
   | 'PREFLIGHT_FAILED'
@@ -105,6 +110,123 @@ export class ConflictError extends GitDBError {
     super(message, {
       code: 'CONFLICT',
       httpStatus: 409,
+      retryable: false,
+      details,
+      cause,
+    });
+  }
+}
+
+export class UniqueConstraintError extends GitDBError {
+  constructor(
+    message: string,
+    details: {
+      collection: string;
+      indexName: string;
+      fields: readonly string[];
+      database?: string | undefined;
+      existingId?: string | undefined;
+    },
+    cause?: unknown
+  ) {
+    super(message, {
+      code: 'UNIQUE_CONSTRAINT_VIOLATION',
+      httpStatus: 409,
+      retryable: false,
+      details,
+      cause,
+    });
+  }
+}
+
+export class InvalidReferenceError extends GitDBError {
+  constructor(
+    message: string,
+    details: {
+      database: string;
+      collection: string;
+      fieldPath: string;
+      targetDatabase: string;
+      targetCollection: string;
+      missingIds: readonly string[];
+    },
+    cause?: unknown
+  ) {
+    super(message, {
+      code: 'INVALID_REFERENCE',
+      httpStatus: 422,
+      retryable: false,
+      details,
+      cause,
+    });
+  }
+}
+
+export class ReferentialIntegrityError extends GitDBError {
+  constructor(
+    message: string,
+    details: {
+      database: string;
+      collection: string;
+      id: string;
+      blockedBy: ReadonlyArray<{
+        sourceDatabase: string;
+        sourceCollection: string;
+        fieldPath: string;
+        childCount: number;
+      }>;
+    },
+    cause?: unknown
+  ) {
+    super(message, {
+      code: 'REFERENTIAL_INTEGRITY_CONFLICT',
+      httpStatus: 409,
+      retryable: false,
+      details,
+      cause,
+    });
+  }
+}
+
+export class CascadeLimitError extends GitDBError {
+  constructor(
+    message: string,
+    details: {
+      database: string;
+      collection: string;
+      id: string;
+      limit: number;
+      actual: number;
+      kind: 'docs' | 'depth' | 'batch';
+    },
+    cause?: unknown
+  ) {
+    super(message, {
+      code: 'CASCADE_LIMIT_EXCEEDED',
+      httpStatus: 422,
+      retryable: false,
+      details,
+      cause,
+    });
+  }
+}
+
+export class QueryScanLimitError extends GitDBError {
+  constructor(
+    message: string,
+    details: {
+      database: string;
+      collection: string;
+      scanned: number;
+      maxScanDocs: number;
+      apiCalls: number;
+      maxApiCallsPerQuery: number;
+    },
+    cause?: unknown
+  ) {
+    super(message, {
+      code: 'QUERY_SCAN_LIMIT_EXCEEDED',
+      httpStatus: 422,
       retryable: false,
       details,
       cause,

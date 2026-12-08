@@ -1,6 +1,6 @@
 # TASK-100: Implement Mongoose `Model` Methods & Chainable `QueryBuilder`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-030](./US-030-mongoose-client-sdk-parity.md)
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Blocked By:** `US-024`, `US-028`, `US-029`

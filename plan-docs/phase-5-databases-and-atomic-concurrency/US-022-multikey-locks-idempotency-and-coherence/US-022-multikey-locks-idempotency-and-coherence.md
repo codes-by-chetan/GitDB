@@ -1,6 +1,6 @@
 # US-022: Cross-Document Locking, Durable Idempotency & Coherence
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 5 — Logical Databases, Atomic Multi-File Commits & Durable Concurrency
 - **Priority:** High (Wave 9 — Track A)
 - **Blocked By:** `US-021`
@@ -35,6 +35,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-073` | Implement sorted deadlock-free multi-key locking in `KeyedAsyncLockManager` | Pending | `packages/core/src/concurrency/doc-locks.ts`, `packages/core/tests/concurrency.test.ts` | [TASK-073](./TASK-073-multikey-lock-ordering.md) |
-| `TASK-074` | Implement bounded persistent idempotency & uncertain-write reconciliation | Pending | `packages/core/src/concurrency/`, `packages/core/src/engine.ts` | [TASK-074](./TASK-074-durable-idempotency-store.md) |
-| `TASK-075` | Wire atomic batch cache/metadata coherence & concurrency stress tests | Pending | `packages/core/src/engine.ts`, `packages/core/src/repository-state/`, `tests/integration/` | [TASK-075](./TASK-075-batch-cache-coherence-and-tests.md) |
+| `TASK-073` | Implement sorted deadlock-free multi-key locking in `KeyedAsyncLockManager` | Done | `packages/core/src/concurrency/doc-locks.ts`, `packages/core/tests/concurrency.test.ts` | [TASK-073](./TASK-073-multikey-lock-ordering.md) |
+| `TASK-074` | Implement bounded persistent idempotency & uncertain-write reconciliation | Done | `packages/core/src/concurrency/`, `packages/core/src/engine.ts` | [TASK-074](./TASK-074-durable-idempotency-store.md) |
+| `TASK-075` | Wire atomic batch cache/metadata coherence & concurrency stress tests | Done | `packages/core/src/engine.ts`, `packages/core/src/repository-state/`, `tests/integration/` | [TASK-075](./TASK-075-batch-cache-coherence-and-tests.md) |

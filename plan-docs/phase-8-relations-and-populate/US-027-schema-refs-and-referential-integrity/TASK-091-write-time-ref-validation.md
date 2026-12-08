@@ -1,6 +1,6 @@
 # TASK-091: Enforce Write-Time `ref` Existence & Ordered Parent/Child Locks
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-027](./US-027-schema-refs-and-referential-integrity.md)
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Blocked By:** `US-022`, `TASK-090`

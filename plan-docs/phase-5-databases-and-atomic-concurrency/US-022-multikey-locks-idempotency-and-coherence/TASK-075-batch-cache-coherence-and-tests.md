@@ -1,6 +1,6 @@
 # TASK-075: Wire Batch Cache/Metadata Coherence & Concurrency Stress Tests
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-022](./US-022-multikey-locks-idempotency-and-coherence.md)
 - **Phase:** Phase 5 — Logical Databases, Atomic Multi-File Commits & Durable Concurrency
 - **Blocked By:** `TASK-073`, `TASK-074`

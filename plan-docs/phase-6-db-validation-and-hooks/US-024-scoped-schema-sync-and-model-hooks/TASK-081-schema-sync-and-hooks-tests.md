@@ -1,6 +1,6 @@
 # TASK-081: Write Verification Suite for Schema v2, Sync & Lifecycle Hooks
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-024](./US-024-scoped-schema-sync-and-model-hooks.md)
 - **Phase:** Phase 6 — DB-Level Validation v2, Normalization & Model Lifecycle Hooks
 - **Blocked By:** `TASK-079`, `TASK-080`

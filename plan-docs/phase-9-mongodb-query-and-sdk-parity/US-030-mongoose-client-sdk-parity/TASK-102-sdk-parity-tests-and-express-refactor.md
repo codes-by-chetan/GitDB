@@ -1,6 +1,6 @@
 # TASK-102: Write Client SDK Parity Tests & Refactor Express Example
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-030](./US-030-mongoose-client-sdk-parity.md)
 - **Phase:** Phase 9 — MongoDB Query, Update & Client SDK Parity
 - **Blocked By:** `TASK-101`

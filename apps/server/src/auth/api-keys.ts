@@ -8,13 +8,14 @@ import { validateCollectionName, validateDatabaseName } from '@gitdb/schema';
 import { generateApiKey, verifyApiKeyHash } from './crypto.js';
 
 export type ApiKeyScope =
-  'documents:read' | 'documents:write' | 'documents:delete' | 'collections:read';
+  'documents:read' | 'documents:write' | 'documents:delete' | 'collections:read' | 'schemas:write';
 
 export const ALL_API_KEY_SCOPES: readonly ApiKeyScope[] = [
   'documents:read',
   'documents:write',
   'documents:delete',
   'collections:read',
+  'schemas:write',
 ];
 
 export interface PublicApiKeySummary {

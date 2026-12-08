@@ -5,6 +5,7 @@ import {
   IconDatabase,
   IconExternalLink,
   IconGitBranch,
+  IconGlobe,
   IconHardDrive,
   IconKey,
   IconLogOut,
@@ -12,6 +13,7 @@ import {
   IconRefresh,
   IconSliders,
   IconTerminal,
+  IconUsers,
   IconWand,
 } from './components/Icons.js';
 import { ApiKeysPage } from './pages/ApiKeysPage.js';
@@ -21,7 +23,9 @@ import { CollectionsPage } from './pages/CollectionsPage.js';
 import { GitHubConnectionPage } from './pages/GitHubConnectionPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { LogsPage } from './pages/LogsPage.js';
+import { NetworkAccessPage } from './pages/NetworkAccessPage.js';
 import { OverviewPage } from './pages/OverviewPage.js';
+import { SecurityUsersPage } from './pages/SecurityUsersPage.js';
 import { SettingsPage } from './pages/SettingsPage.js';
 import { SetupPage } from './pages/SetupPage.js';
 import { StoragePage } from './pages/StoragePage.js';
@@ -35,6 +39,8 @@ export type RoutePath =
   | '/storage'
   | '/sync'
   | '/keys'
+  | '/security/users'
+  | '/security/network'
   | '/cache'
   | '/logs'
   | '/settings'
@@ -65,6 +71,8 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Runtime & Access',
     items: [
       { path: '/keys', label: 'API Access Keys', icon: <IconKey /> },
+      { path: '/security/users', label: 'DB Users & Roles', icon: <IconUsers /> },
+      { path: '/security/network', label: 'IP Whitelist', icon: <IconGlobe /> },
       { path: '/cache', label: 'Cache & Memory', icon: <IconCpu /> },
       { path: '/logs', label: 'Logs & Monitoring', icon: <IconTerminal /> },
       { path: '/settings', label: 'Server Settings', icon: <IconSliders /> },
@@ -250,6 +258,8 @@ function DashboardShell() {
           {route === '/storage' && <StoragePage />}
           {route === '/collections' && <CollectionsPage />}
           {route === '/keys' && <ApiKeysPage />}
+          {route === '/security/users' && <SecurityUsersPage />}
+          {route === '/security/network' && <NetworkAccessPage />}
           {route === '/cache' && <CacheMemoryPage />}
           {route === '/sync' && <SyncPage />}
           {route === '/logs' && <LogsPage />}

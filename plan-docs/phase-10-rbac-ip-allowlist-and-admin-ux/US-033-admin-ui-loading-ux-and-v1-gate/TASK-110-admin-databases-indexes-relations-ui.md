@@ -1,6 +1,6 @@
 # TASK-110: Upgrade Admin Explorer to Databases, Schemas v2, Indexes & Relations UI
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-033](./US-033-admin-ui-loading-ux-and-v1-gate.md)
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Blocked By:** `US-026`, `US-028`, `TASK-109`

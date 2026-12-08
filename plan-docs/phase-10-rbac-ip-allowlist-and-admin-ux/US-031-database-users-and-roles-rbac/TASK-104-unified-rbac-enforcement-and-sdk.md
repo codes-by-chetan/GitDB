@@ -1,6 +1,6 @@
 # TASK-104: Wire DB User Authentication & Unified RBAC Across Server & SDK
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-031](./US-031-database-users-and-roles-rbac.md)
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Blocked By:** `TASK-103`

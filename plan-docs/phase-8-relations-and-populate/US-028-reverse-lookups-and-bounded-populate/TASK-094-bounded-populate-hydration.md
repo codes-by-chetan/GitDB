@@ -1,6 +1,6 @@
 # TASK-094: Implement Deduplicated Bounded `.populate()` Hydration
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-028](./US-028-reverse-lookups-and-bounded-populate.md)
 - **Phase:** Phase 8 — Relations, Referential Integrity & Bounded Hydration
 - **Blocked By:** `US-027`

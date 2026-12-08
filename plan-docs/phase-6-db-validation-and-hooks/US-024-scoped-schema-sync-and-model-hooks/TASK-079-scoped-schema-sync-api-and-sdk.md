@@ -1,6 +1,6 @@
 # TASK-079: Add `schemas:write` Scope, Schema Sync Endpoint & `db.syncSchemas()`
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-024](./US-024-scoped-schema-sync-and-model-hooks.md)
 - **Phase:** Phase 6 — DB-Level Validation v2, Normalization & Model Lifecycle Hooks
 - **Blocked By:** `US-020`, `US-023`

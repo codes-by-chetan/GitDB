@@ -1,6 +1,6 @@
 # US-032: IP Whitelisting & Network Access Control Lists (CIDR)
 
-- **Status:** Pending
+- **Status:** Done
 - **Phase:** Phase 10 — MongoDB-Style Access Control, IP Whitelisting & Admin Studio UX Gate
 - **Priority:** High (Wave 9 — Track C)
 - **Blocked By:** `US-019`
@@ -36,6 +36,6 @@
 ## Tasks
 | Task ID | Title | Status | Target Files | Link |
 |---|---|---|---|---|
-| `TASK-106` | Implement `node:net` `BlockList` CIDR matcher & `.gitdb/security-network.json` schema | Pending | `packages/core/src/storage/repo-files.ts`, `apps/server/src/auth/network-acl.ts` | [TASK-106](./TASK-106-cidr-allowlist-engine-and-storage.md) |
-| `TASK-107` | Wire Fastify `onRequest` IP allowlist & anti-spoof proxy resolver | Pending | `apps/server/src/middleware/network-guard.ts`, `app.ts` | [TASK-107](./TASK-107-fastify-ip-allowlist-middleware.md) |
-| `TASK-108` | Add Admin Network Access endpoints & IP/spoof security tests | Pending | `apps/server/src/routes/admin-security.ts`, `tests/security/` | [TASK-108](./TASK-108-admin-network-acl-and-security-tests.md) |
+| `TASK-106` | Implement `node:net` `BlockList` CIDR matcher & `.gitdb/security-network.json` schema | Done | `packages/core/src/storage/repo-files.ts`, `apps/server/src/auth/network-acl.ts` | [TASK-106](./TASK-106-cidr-allowlist-engine-and-storage.md) |
+| `TASK-107` | Wire Fastify `onRequest` IP allowlist & anti-spoof proxy resolver | Done | `apps/server/src/middleware/network-guard.ts`, `app.ts` | [TASK-107](./TASK-107-fastify-ip-allowlist-middleware.md) |
+| `TASK-108` | Add Admin Network Access endpoints & IP/spoof security tests | Done | `apps/server/src/routes/admin-security.ts`, `tests/security/` | [TASK-108](./TASK-108-admin-network-acl-and-security-tests.md) |

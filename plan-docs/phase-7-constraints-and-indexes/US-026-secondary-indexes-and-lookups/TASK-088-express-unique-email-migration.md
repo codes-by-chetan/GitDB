@@ -1,6 +1,6 @@
 # TASK-088: Migrate `examples/express` Auth to DB-Level Unique `email` + `O(1)` Lookup
 
-- **Status:** Pending
+- **Status:** Done
 - **User Story:** [US-026](./US-026-secondary-indexes-and-lookups.md)
 - **Phase:** Phase 7 — Unique Constraints, Secondary Indexes & O(1) Lookups
 - **Blocked By:** `TASK-087`
