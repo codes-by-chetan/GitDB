@@ -1,6 +1,6 @@
 {
   "name": "@gitdb/client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript and JavaScript HTTP client for a GitDB server.",
   "type": "module",
   "engines": {

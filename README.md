@@ -286,8 +286,16 @@ volumes:
 
 ---
 
+## Usage Guides
+
+- [GitDB Application & Admin Studio Guide](./docs/USAGE_GUIDE.md) — first-run setup, Data Compass, keys and users, storage, sync, network access, memory, settings, and monitoring.
+- [`@gitdb/client` SDK Guide](./packages/client/README.md) — connection/authentication, schemas, CRUD, querying, indexes, relations, hooks, and errors.
+- [Operations, Deployment & Recovery](./docs/OPERATIONS.md) — build/run, Docker, memory profiles, monitoring, and recovery.
+
+---
+
 ## Contributing & License
 
 Contributions, architectural feedback, and security reviews are welcome. Please avoid committing real tokens, credentials, or personal test repositories.
 
-Open-source licensing terms are pending final selection.
+GitDB and the `@gitdb/client` and `@gitdb/schema` packages are released under the MIT License; see [LICENSE](./LICENSE).
