@@ -1,8 +1,11 @@
 {
   "name": "@gitdb/client",
   "version": "0.1.0",
-  "private": true,
+  "description": "TypeScript and JavaScript HTTP client for a GitDB server.",
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -14,11 +17,31 @@
   "files": [
     "dist"
   ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codes-by-chetan/GitDB.git",
+    "directory": "packages/client"
+  },
+  "homepage": "https://github.com/codes-by-chetan/GitDB#readme",
+  "bugs": {
+    "url": "https://github.com/codes-by-chetan/GitDB/issues"
+  },
+  "keywords": [
+    "gitdb",
+    "database",
+    "client",
+    "sdk"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "pnpm run build"
   },
   "dependencies": {
-    "@gitdb/schema": "workspace:*"
+    "@gitdb/schema": "workspace:^"
   }
 }

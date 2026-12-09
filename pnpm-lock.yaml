@@ -217,7 +217,7 @@ importers:
   packages/client:
     dependencies:
       '@gitdb/schema':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../schema
 
   packages/core:
