@@ -188,6 +188,7 @@ export interface CustomRoleDto {
 export interface DbRolesResponseDto {
   builtInRoles: BuiltInRoleDto[];
   customRoles: CustomRoleDto[];
+  availableActions?: string[];
 }
 
 export type IpRuleScopeDto = 'all' | 'data-api' | 'admin-ui';

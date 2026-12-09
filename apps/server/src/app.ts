@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -206,11 +206,33 @@ export function createGitDBApp(options: CreateGitDBAppOptions = {}): CreatedGitD
   }
 
   const adminDistDir = resolveAdminDistDir(options.adminDistDir);
+  const assetsRootDir = adminDistDir ? resolve(adminDistDir, 'assets') : undefined;
   if (adminDistDir) {
     void app.register(fastifyStatic, {
       root: adminDistDir,
       prefix: '/',
       wildcard: false,
+    });
+
+    // Serve hashed Vite bundles dynamically so rebuilding apps/admin/dist while the server is
+    // running never falls through to the SPA index.html fallback with text/html MIME type.
+    app.get<{ Params: { '*': string } }>('/assets/*', (req, reply) => {
+      const rawRel = req.params['*'].replace(/^\/+/, '');
+      if (!rawRel || rawRel.includes('..') || rawRel.includes('\\') || !assetsRootDir) {
+        return reply.status(404).send({
+          error: { code: 'NOT_FOUND', message: 'Asset not found.', retryable: false },
+        });
+      }
+      const candidatePath = resolve(assetsRootDir, rawRel);
+      if (
+        (candidatePath !== assetsRootDir && !candidatePath.startsWith(`${assetsRootDir}${sep}`)) ||
+        !existsSync(candidatePath)
+      ) {
+        return reply.status(404).send({
+          error: { code: 'NOT_FOUND', message: 'Asset not found.', retryable: false },
+        });
+      }
+      return reply.sendFile(`assets/${rawRel}`);
     });
   }
 
@@ -221,7 +243,8 @@ export function createGitDBApp(options: CreateGitDBAppOptions = {}): CreatedGitD
       pathOnly === '/api' ||
       pathOnly.startsWith('/admin/') ||
       pathOnly === '/admin' ||
-      pathOnly.startsWith('/health/')
+      pathOnly.startsWith('/health/') ||
+      pathOnly.startsWith('/assets/')
     ) {
       return reply.status(404).send({
         error: {

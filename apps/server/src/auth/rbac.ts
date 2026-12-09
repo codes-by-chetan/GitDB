@@ -353,10 +353,12 @@ export class RbacEngine {
   public listRoles(): {
     builtInRoles: typeof BUILTIN_ROLE_DEFINITIONS;
     customRoles: CustomRoleRecord[];
+    availableActions: readonly DbAction[];
   } {
     return {
       builtInRoles: BUILTIN_ROLE_DEFINITIONS,
       customRoles: this.exportCustomRoles(),
+      availableActions: DB_ACTIONS,
     };
   }
 

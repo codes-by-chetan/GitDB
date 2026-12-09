@@ -384,6 +384,15 @@ describe('Admin Studio Control Plane API Integration (TASK-112)', () => {
       expect(findPayload.items).toHaveLength(1);
       expect(findPayload.items[0]!.document.authorId.name).toBe('Ada');
 
+      const adminCountRes = await app.inject({
+        method: 'POST',
+        url: '/admin/databases/analytics/collections/events/count',
+        headers: { cookie, 'x-csrf-token': csrfToken },
+        payload: { filter: { kind: 'signup' } },
+      });
+      expect(adminCountRes.statusCode).toBe(200);
+      expect(adminCountRes.json<{ count: number }>().count).toBe(1);
+
       const validateRes = await app.inject({
         method: 'POST',
         url: '/admin/databases/analytics/collections/events/validate',
@@ -405,14 +414,25 @@ describe('Admin Studio Control Plane API Integration (TASK-112)', () => {
       ).toEqual([]);
 
       // 3. DB Users & Custom Roles management
+      const rolesListRes = await app.inject({
+        method: 'GET',
+        url: '/admin/security/roles',
+        headers: { cookie },
+      });
+      expect(rolesListRes.statusCode).toBe(200);
+      const availableActions = rolesListRes.json<{ availableActions: string[] }>().availableActions;
+      expect(availableActions).toContain('createUser');
+      expect(availableActions).toContain('dropCollection');
+      expect(availableActions).not.toContain('userAdmin');
+
       const customRoleRes = await app.inject({
         method: 'POST',
         url: '/admin/security/roles',
         headers: { cookie, 'x-csrf-token': csrfToken },
         payload: {
-          role: 'eventsReader',
-          db: 'analytics',
-          privileges: [{ resource: { db: 'analytics', collection: 'events' }, actions: ['find'] }],
+          role: 'manager',
+          db: '*',
+          privileges: [{ resource: { db: '*', collection: '*' }, actions: availableActions }],
         },
       });
       expect(customRoleRes.statusCode).toBe(201);
@@ -423,9 +443,9 @@ describe('Admin Studio Control Plane API Integration (TASK-112)', () => {
         headers: { cookie, 'x-csrf-token': csrfToken },
         payload: {
           username: 'analyst_1',
-          password: 'AnalystStrongPassword!123',
+          password: 'Chetan@1234',
           authDatabase: 'analytics',
-          roles: [{ role: 'eventsReader', db: 'analytics' }],
+          roles: [{ role: 'manager', db: '*' }],
         },
       });
       expect(userCreateRes.statusCode).toBe(201);

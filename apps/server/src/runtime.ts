@@ -1106,11 +1106,14 @@ export class GitDBServerRuntime {
     }
 
     const nextUnique = schema.getUniqueIndexes();
-    if (
+    const uniqueIndexesChanged =
       nextUnique.length > 0 &&
-      this.engine &&
-      (!existing || stableJson(existing.getUniqueIndexes()) !== stableJson(nextUnique))
-    ) {
+      (!existing || stableJson(existing.getUniqueIndexes()) !== stableJson(nextUnique));
+    const indexesChanged = !existing
+      ? schema.indexes.length > 0
+      : stableJson(existing.indexes) !== stableJson(schema.indexes);
+
+    if (uniqueIndexesChanged && this.engine) {
       await this.engine.checkUniqueDuplicates(validCollection, schema, {
         database: validDb,
         throwOnDuplicates: true,
@@ -1125,6 +1128,17 @@ export class GitDBServerRuntime {
     );
     this.databases = this.hydrator.getDatabasesFile();
     this.engine?.updateConfig(this.repoConfig, this.settings, this.databases);
+
+    // Backfill unique and secondary index files for any pre-existing documents
+    // created before these constraints/indexes were registered.
+    if (indexesChanged && this.engine) {
+      await this.engine.rebuildUniqueIndexes(validCollection, {
+        database: validDb,
+        schema,
+        dryRun: false,
+      });
+    }
+
     return {
       database: validDb,
       collection: validCollection,

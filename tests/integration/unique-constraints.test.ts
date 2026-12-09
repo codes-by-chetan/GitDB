@@ -84,6 +84,15 @@ class UniqueMockGitHub {
     this.commits.set(this.headCommitSha, this.headTreeSha);
   }
 
+  public removeFile(path: string): void {
+    this.files.delete(path);
+    this.commitSeq += 1;
+    this.headCommitSha = sha1Hex(`commit-${this.commitSeq}`);
+    this.headTreeSha = sha1Hex(`tree-${this.commitSeq}`);
+    this.trees.set(this.headTreeSha, new Map(this.files));
+    this.commits.set(this.headCommitSha, this.headTreeSha);
+  }
+
   private send(res: ServerResponse, status: number, body: unknown): void {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json');
@@ -599,7 +608,7 @@ describe('Atomic Unique Constraints, Concurrency Races & Index Rebuild (US-025)'
         'UNIQUE_CONSTRAINT_VIOLATION'
       );
 
-      // Delete one duplicate -> schema sync succeeds -> dryRun detects missing marker -> rebuild creates it!
+      // Delete one duplicate -> schema sync succeeds AND auto-backfills missing marker immediately
       const bBody = legacyB.json<{ document: { _id: string }; revision: string }>();
       await app.inject({
         method: 'DELETE',
@@ -614,6 +623,25 @@ describe('Atomic Unique Constraints, Concurrency Races & Index Rebuild (US-025)'
         payload: { schema: gatedSchema.toSerializableSchema() },
       });
       expect([200, 201]).toContain(okSync.statusCode);
+
+      // Duplicate insert is blocked immediately after schema sync without manual rebuild
+      const blockedRightAfterSync = await app.inject({
+        method: 'POST',
+        url: '/api/v1/collections/legacy_users/documents',
+        headers: { authorization: `Bearer ${apiKey}` },
+        payload: { email: 'dup@legacy.io', name: 'Blocked Immediately' },
+      });
+      expect(blockedRightAfterSync.statusCode).toBe(409);
+      expect(blockedRightAfterSync.json<{ error: { code: string } }>().error.code).toBe(
+        'UNIQUE_CONSTRAINT_VIOLATION'
+      );
+
+      // Remove the backfilled marker manually + inject stale marker -> dryRun detects both & rebuild repairs
+      const markerPath = [...gh.files.keys()].find((p) =>
+        p.startsWith('.gitdb/databases/default/indexes/legacy_users/uniq_email')
+      );
+      expect(markerPath).toBeDefined();
+      gh.removeFile(markerPath!);
 
       const stalePath = `.gitdb/databases/default/indexes/legacy_users/uniq_email/ff/${'f'.repeat(64)}.json`;
       gh.injectFile(
@@ -638,7 +666,7 @@ describe('Atomic Unique Constraints, Concurrency Races & Index Rebuild (US-025)'
       expect(dryBody.dryRun).toBe(true);
       expect(dryBody.rebuilt).toBe(false);
       expect(dryBody.scannedDocuments).toBe(1);
-      expect(dryBody.missingMarkers).toHaveLength(1);
+      expect(dryBody.missingMarkers).toEqual([markerPath]);
       expect(dryBody.staleMarkers).toEqual([stalePath]);
       expect(dryBody.duplicates).toHaveLength(0);
 
@@ -654,7 +682,7 @@ describe('Atomic Unique Constraints, Concurrency Races & Index Rebuild (US-025)'
         staleMarkers: string[];
       }>();
       expect(rebuildBody.rebuilt).toBe(true);
-      expect(rebuildBody.missingMarkers).toHaveLength(1);
+      expect(rebuildBody.missingMarkers).toEqual([markerPath]);
       expect(rebuildBody.staleMarkers).toEqual([stalePath]);
       expect(gh.files.has(stalePath)).toBe(false);
       expect(gh.files.has(rebuildBody.missingMarkers[0]!)).toBe(true);
@@ -667,6 +695,47 @@ describe('Atomic Unique Constraints, Concurrency Races & Index Rebuild (US-025)'
         payload: { email: 'dup@legacy.io', name: 'Blocked' },
       });
       expect(blockedAfterRebuild.statusCode).toBe(409);
+
+      // 8. Scoped logical DB legacy doc created BEFORE SDK schema.syncSchema() is immediately protected
+      const legacyNamedRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/databases/express_workbench/collections/app_users/documents',
+        headers: { authorization: `Bearer ${apiKey}` },
+        payload: { email: 'LegacyCase@Example.com', name: 'Original Owner' },
+      });
+      expect(legacyNamedRes.statusCode).toBe(201);
+      const legacyNamedDoc = legacyNamedRes.json<{ document: { _id: string } }>().document;
+
+      const workbenchDb = db.useDb('express_workbench');
+      const AppUser = workbenchDb.model(
+        'app_users',
+        new Schema({
+          email: { type: String, required: true, unique: true, caseInsensitive: true },
+          name: { type: String, required: true },
+        })
+      );
+      await AppUser.syncSchema({ strategy: 'update' });
+
+      const caseDupRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/databases/express_workbench/collections/app_users/documents',
+        headers: { authorization: `Bearer ${apiKey}` },
+        payload: { email: 'legacycase@example.com', name: 'Duplicate Registration' },
+      });
+      expect(caseDupRes.statusCode).toBe(409);
+      const caseDupBody = caseDupRes.json<{
+        error: { code: string; details: { indexName: string; existingId?: string } };
+      }>();
+      expect(caseDupBody.error.code).toBe('UNIQUE_CONSTRAINT_VIOLATION');
+      expect(caseDupBody.error.details.indexName).toBe('email_1');
+      expect(caseDupBody.error.details.existingId).toBe(legacyNamedDoc._id);
+
+      const listedWorkbenchDocs = await AppUser.list();
+      expect(listedWorkbenchDocs.items).toHaveLength(1);
+      expect(listedWorkbenchDocs.items[0]?._id).toBe(legacyNamedDoc._id);
+
+      const indexedLegacy = await AppUser.findByUnique({ email: 'legacycase@example.com' });
+      expect(indexedLegacy?.document._id).toBe(legacyNamedDoc._id);
     } finally {
       await app.close();
     }

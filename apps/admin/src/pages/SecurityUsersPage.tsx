@@ -12,17 +12,33 @@ import { IconPlus, IconRefresh, IconShield, IconTrash, IconUsers } from '../comp
 import { LoadingSpinner, SkeletonRows } from '../components/Loading.js';
 import { useAsyncResource } from '../state/useAsyncResource.js';
 
-const ALL_DB_ACTIONS = [
+const MIN_DB_USER_PASSWORD_LENGTH = 8;
+
+const CANONICAL_DB_ACTIONS = [
   'find',
   'insert',
   'update',
   'remove',
   'listCollections',
   'createCollection',
-  'modifySchema',
+  'dropCollection',
   'createIndex',
+  'modifySchema',
+  'createUser',
+  'grantRole',
+] as const;
+
+const BUILTIN_FALLBACK_ROLES = [
+  'read',
+  'readWrite',
+  'dbAdmin',
   'userAdmin',
-  'networkAdmin',
+  'dbOwner',
+  'readAnyDatabase',
+  'readWriteAnyDatabase',
+  'dbAdminAnyDatabase',
+  'userAdminAnyDatabase',
+  'clusterAdmin',
 ] as const;
 
 interface SecurityOverviewData {
@@ -62,10 +78,12 @@ export function SecurityUsersPage() {
   const users = data?.users ?? [];
   const builtInRoles = data?.roles.builtInRoles ?? [];
   const customRoles = data?.roles.customRoles ?? [];
+  const availableDbActions = data?.roles.availableActions ?? [...CANONICAL_DB_ACTIONS];
 
   // Create user form state
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [newAuthDb, setNewAuthDb] = useState('default');
   const [newRoleName, setNewRoleName] = useState('readWrite');
   const [newRoleTargetDb, setNewRoleTargetDb] = useState('default');
@@ -97,11 +115,7 @@ export function SecurityUsersPage() {
     new Set([
       ...builtInRoles.map((r) => r.role),
       ...customRoles.map((r) => r.role),
-      'read',
-      'readWrite',
-      'dbAdmin',
-      'userAdmin',
-      'clusterAdmin',
+      ...BUILTIN_FALLBACK_ROLES,
     ])
   );
 
@@ -116,16 +130,27 @@ export function SecurityUsersPage() {
   const handleCreateUser = async (): Promise<void> => {
     setActionError(null);
     setActionMessage(null);
+    const username = newUsername.trim();
+    if (!username) {
+      setActionError('Username is required to create a database user.');
+      return;
+    }
+    if (newPassword.length < MIN_DB_USER_PASSWORD_LENGTH) {
+      setActionError(
+        `Database user password must be at least ${MIN_DB_USER_PASSWORD_LENGTH} characters (currently ${newPassword.length}).`
+      );
+      return;
+    }
     setCreatingUser(true);
     try {
       const roles =
         pendingRoles.length > 0
           ? pendingRoles
-          : [{ role: newRoleName, db: newRoleTargetDb || 'default' }];
+          : [{ role: newRoleName, db: newRoleTargetDb.trim() || 'default' }];
       const res = await adminFetch<{ user: DbUserSummaryDto }>('/admin/security/users', {
         method: 'POST',
         body: {
-          username: newUsername.trim(),
+          username,
           password: newPassword,
           authDatabase: newAuthDb.trim() || 'default',
           roles,
@@ -166,6 +191,12 @@ export function SecurityUsersPage() {
     if (!rotatePasswordUser) return;
     setActionError(null);
     setActionMessage(null);
+    if (rotatedPasswordText.length < MIN_DB_USER_PASSWORD_LENGTH) {
+      setActionError(
+        `Rotated password must be at least ${MIN_DB_USER_PASSWORD_LENGTH} characters.`
+      );
+      return;
+    }
     setBusyUserId(rotatePasswordUser.id);
     try {
       await adminFetch(`/admin/security/users/${encodeURIComponent(rotatePasswordUser.id)}`, {
@@ -229,14 +260,24 @@ export function SecurityUsersPage() {
   const handleCreateCustomRole = async (): Promise<void> => {
     setActionError(null);
     setActionMessage(null);
+    const cleanRoleName = customRoleName.trim();
+    if (!cleanRoleName) {
+      setActionError('Role name is required to create a custom role.');
+      return;
+    }
+    if (customPrivActions.length === 0) {
+      setActionError('Select at least one permitted DbAction.');
+      return;
+    }
     setCreatingRole(true);
     try {
       const colTrimmed = customPrivCollection.trim();
       const dbTarget = customRoleDb.trim() || 'default';
+      const validActions = customPrivActions.filter((a) => availableDbActions.includes(a));
       const res = await adminFetch<{ role: CustomRoleDto }>('/admin/security/roles', {
         method: 'POST',
         body: {
-          role: customRoleName.trim(),
+          role: cleanRoleName,
           db: dbTarget,
           privileges: [
             {
@@ -246,7 +287,7 @@ export function SecurityUsersPage() {
                   ? { collection: colTrimmed }
                   : { collection: '*' }),
               },
-              actions: customPrivActions,
+              actions: validActions,
             },
           ],
         },
@@ -349,15 +390,43 @@ export function SecurityUsersPage() {
             />
           </div>
           <div>
-            <label htmlFor="dbPassword">Password (min 12 chars)</label>
-            <input
-              id="dbPassword"
-              type="password"
-              placeholder="Strong password..."
-              value={newPassword}
-              disabled={creatingUser}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
+            <label htmlFor="dbPassword">Password (min {MIN_DB_USER_PASSWORD_LENGTH} chars)</label>
+            <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+              <input
+                id="dbPassword"
+                type={showNewPassword ? 'text' : 'password'}
+                placeholder={`Strong password (min ${MIN_DB_USER_PASSWORD_LENGTH} chars)...`}
+                value={newPassword}
+                disabled={creatingUser}
+                onChange={(e) => setNewPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleCreateUser();
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowNewPassword((v) => !v)}
+              >
+                {showNewPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            <div
+              className="mono"
+              style={{
+                marginTop: 4,
+                fontSize: 11,
+                color:
+                  newPassword.length >= MIN_DB_USER_PASSWORD_LENGTH
+                    ? 'var(--success)'
+                    : 'var(--text-muted)',
+              }}
+            >
+              {newPassword.length >= MIN_DB_USER_PASSWORD_LENGTH
+                ? `${newPassword.length} chars (ready)`
+                : `${newPassword.length}/${MIN_DB_USER_PASSWORD_LENGTH} chars minimum`}
+            </div>
           </div>
           <div>
             <label htmlFor="dbAuthDb">Auth Database</label>
@@ -432,11 +501,11 @@ export function SecurityUsersPage() {
           </div>
         </div>
 
-        <div style={{ marginTop: 14 }}>
+        <div className="row" style={{ marginTop: 14, justifyContent: 'space-between' }}>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!newUsername.trim() || newPassword.length < 12 || creatingUser}
+            disabled={creatingUser}
             onClick={() => void handleCreateUser()}
           >
             {creatingUser ? (
@@ -451,6 +520,15 @@ export function SecurityUsersPage() {
               </>
             )}
           </button>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {!newUsername.trim()
+              ? 'Enter a username to assign roles.'
+              : newPassword.length < MIN_DB_USER_PASSWORD_LENGTH
+                ? `Password needs at least ${MIN_DB_USER_PASSWORD_LENGTH} characters.`
+                : `Ready to create "${newUsername.trim()}" with ${
+                    pendingRoles.length > 0 ? pendingRoles.length : 1
+                  } role(s).`}
+          </span>
         </div>
       </div>
 
@@ -475,7 +553,7 @@ export function SecurityUsersPage() {
           <div className="row" style={{ gap: 8 }}>
             <input
               type="password"
-              placeholder="New strong password (min 12 chars)..."
+              placeholder={`New strong password (min ${MIN_DB_USER_PASSWORD_LENGTH} chars)...`}
               value={rotatedPasswordText}
               disabled={busyUserId === rotatePasswordUser.id}
               onChange={(e) => setRotatedPasswordText(e.target.value)}
@@ -484,7 +562,10 @@ export function SecurityUsersPage() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={rotatedPasswordText.length < 12 || busyUserId === rotatePasswordUser.id}
+              disabled={
+                rotatedPasswordText.length < MIN_DB_USER_PASSWORD_LENGTH ||
+                busyUserId === rotatePasswordUser.id
+              }
               onClick={() => void handleRotatePassword()}
             >
               {busyUserId === rotatePasswordUser.id ? (
@@ -715,9 +796,29 @@ export function SecurityUsersPage() {
             </div>
           </div>
           <div style={{ marginTop: 12 }}>
-            <label>Permitted Actions</label>
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+              <label style={{ margin: 0 }}>Permitted Actions ({customPrivActions.length})</label>
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={creatingRole}
+                  onClick={() => setCustomPrivActions([...availableDbActions])}
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={creatingRole}
+                  onClick={() => setCustomPrivActions([])}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
             <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-              {ALL_DB_ACTIONS.map((action) => (
+              {availableDbActions.map((action) => (
                 <label key={action} className="check-pill">
                   <input
                     type="checkbox"
@@ -733,7 +834,7 @@ export function SecurityUsersPage() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!customRoleName.trim() || customPrivActions.length === 0 || creatingRole}
+              disabled={creatingRole}
               onClick={() => void handleCreateCustomRole()}
             >
               {creatingRole ? (

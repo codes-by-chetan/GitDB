@@ -1,6 +1,12 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import {
+  buildCompassTableColumns,
+  CompassJsonView,
+  CompassListView,
+  CompassTableView,
+} from '../src/components/CompassDocumentViews.js';
 import { LoadingPanel, LoadingSpinner, SkeletonRows } from '../src/components/Loading.js';
 import { extractSchemaIndexes, extractSchemaRelations } from '../src/components/schema-insights.js';
 import { CollectionsPage } from '../src/pages/CollectionsPage.js';
@@ -33,6 +39,10 @@ describe('Admin Studio UI Components & Schema Insights (TASK-112)', () => {
 
     const usersHtml = renderToStaticMarkup(createElement(SecurityUsersPage));
     expect(usersHtml).toContain('Loading database users...');
+    expect(usersHtml).toContain('<span class="mono">createUser</span>');
+    expect(usersHtml).toContain('<span class="mono">grantRole</span>');
+    expect(usersHtml).not.toContain('<span class="mono">networkAdmin</span>');
+    expect(usersHtml).not.toContain('<span class="mono">userAdmin</span>');
 
     const netHtml = renderToStaticMarkup(createElement(NetworkAccessPage));
     expect(netHtml).toContain('Loading IP allowlist...');
@@ -139,5 +149,69 @@ describe('Admin Studio UI Components & Schema Insights (TASK-112)', () => {
     const orderGraph = extractSchemaRelations('orders', collections, 'default');
     expect(orderGraph.outgoing).toHaveLength(2);
     expect(orderGraph.incoming).toHaveLength(0);
+  });
+
+  it('renders MongoDB Compass List, JSON, and Table document views with dynamic columns', () => {
+    const noop = (): void => {};
+    const sampleRecords = [
+      {
+        path: 'databases/default/collections/users/ab/6b1800000000000000000001.json',
+        revision: 'rev123456789',
+        document: {
+          _id: '6b1800000000000000000001',
+          email: 'ada@example.com',
+          age: 34,
+          active: true,
+          tags: ['admin', 'core'],
+          profile: { role: 'owner' },
+          createdAt: '2026-12-09T10:00:00.000Z',
+        },
+      },
+    ];
+
+    const listHtml = renderToStaticMarkup(
+      createElement(CompassListView, {
+        records: sampleRecords,
+        activeDocId: '6b1800000000000000000001',
+        copiedKey: null,
+        deletingDocId: null,
+        onEdit: noop,
+        onClone: noop,
+        onCopy: noop,
+        onDelete: noop,
+      })
+    );
+    expect(listHtml).toContain('ObjectId(&#x27;6b1800000000000000000001&#x27;)');
+    expect(listHtml).toContain('Array (2)');
+    expect(listHtml).toContain('Object (1)');
+
+    const jsonHtml = renderToStaticMarkup(
+      createElement(CompassJsonView, {
+        records: sampleRecords,
+        activeDocId: undefined,
+        copiedKey: null,
+        deletingDocId: null,
+        onEdit: noop,
+        onClone: noop,
+        onCopy: noop,
+        onDelete: noop,
+      })
+    );
+    expect(jsonHtml).toContain('&quot;email&quot;: &quot;ada@example.com&quot;');
+
+    const cols = buildCompassTableColumns(sampleRecords);
+    expect(cols).toEqual(['_id', 'email', 'age', 'active', 'tags', 'profile', 'createdAt']);
+
+    const tableHtml = renderToStaticMarkup(
+      createElement(CompassTableView, {
+        records: sampleRecords,
+        activeDocId: undefined,
+        deletingDocId: null,
+        onEdit: noop,
+        onDelete: noop,
+      })
+    );
+    expect(tableHtml).toContain('ada@example.com');
+    expect(tableHtml).toContain('[Array(2)]');
   });
 });

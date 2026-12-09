@@ -11,7 +11,7 @@ import {
   type KeyedAsyncLockManager,
 } from '../concurrency/doc-locks.js';
 import type { BatchDocumentMutation, GitDBEngine } from '../engine.js';
-import { UniqueConstraintError, ValidationError } from '../errors/domain-error.js';
+import { NotFoundError, UniqueConstraintError, ValidationError } from '../errors/domain-error.js';
 import type { StorageProvider, TreeInspectionProvider } from '../storage/provider.js';
 import {
   buildExpectedSecondaryIndexFiles,
@@ -114,14 +114,21 @@ async function collectExistingIndexEntries(
   if (!isTreeInspector(provider)) {
     return null;
   }
-  const head = await provider.getRepositoryHead(signal);
-  const segments = indexRootPrefix.split('/').filter(Boolean);
-  const subtreeSha = await findSubtreeSha(provider, head.treeSha, segments, signal);
-  if (!subtreeSha) {
-    return new Map();
+  try {
+    const head = await provider.getRepositoryHead(signal);
+    const segments = indexRootPrefix.split('/').filter(Boolean);
+    const subtreeSha = await findSubtreeSha(provider, head.treeSha, segments, signal);
+    if (!subtreeSha) {
+      return new Map();
+    }
+    const entries = await listBlobsRecursive(provider, subtreeSha, indexRootPrefix, signal);
+    return new Map(entries.map((e) => [e.path, e.sha]));
+  } catch (err) {
+    if (err instanceof NotFoundError) {
+      return null;
+    }
+    throw err;
   }
-  const entries = await listBlobsRecursive(provider, subtreeSha, indexRootPrefix, signal);
-  return new Map(entries.map((e) => [e.path, e.sha]));
 }
 
 function parseIndexLockFromPath(

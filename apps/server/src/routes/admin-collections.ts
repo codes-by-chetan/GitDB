@@ -363,6 +363,23 @@ export function registerAdminCollectionAndKeyRoutes(
     );
 
     app.post<{ Params: { db?: string; collection: string } }>(
+      `${basePrefix}/collections/:collection/count`,
+      async (req) => {
+        authenticateAdminRequest(req, runtime.adminAuth, true);
+        const engine = runtime.requireEngine();
+        const database = resolveDb(req.params);
+        const collection = validateCollectionName(req.params.collection);
+        const body = req.body ? assertObjectBody(req.body) : {};
+
+        return engine.countDocuments(collection, {
+          database,
+          filter: body['filter'] ?? {},
+          bypassCache: true,
+        });
+      }
+    );
+
+    app.post<{ Params: { db?: string; collection: string } }>(
       `${basePrefix}/collections/:collection/validate`,
       async (req) => {
         authenticateAdminRequest(req, runtime.adminAuth, true);

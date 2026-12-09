@@ -197,5 +197,20 @@ describe('RbacEngine & RepoAuth v1/v2 Validation (TASK-103)', () => {
     expect(v2.version).toBe(2);
     expect(v2.dbUsers).toHaveLength(1);
     expect(v2.customRoles).toHaveLength(2);
+
+    const listed = rbac.listRoles();
+    expect(listed.availableActions).toEqual([
+      'find',
+      'insert',
+      'update',
+      'remove',
+      'listCollections',
+      'createCollection',
+      'dropCollection',
+      'createIndex',
+      'modifySchema',
+      'createUser',
+      'grantRole',
+    ]);
   });
 });

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -164,6 +164,24 @@ describe('Fastify HTTP Transport Guards & Rate Limiter', () => {
       const missingAdminApi = await app.inject({ method: 'GET', url: '/admin/does-not-exist' });
       expect(missingAdminApi.statusCode).toBe(404);
       expect(missingAdminApi.json<{ error: { code: string } }>().error.code).toBe('NOT_FOUND');
+
+      // Missing hashed asset returns 404 JSON rather than index.html (prevents MIME mismatch)
+      const missingAsset = await app.inject({
+        method: 'GET',
+        url: '/assets/nonexistent-hash.js',
+      });
+      expect(missingAsset.statusCode).toBe(404);
+
+      // Rebuilt Vite assets written after app boot still serve cleanly with JS MIME type
+      mkdirSync(join(tempDist, 'assets'), { recursive: true });
+      writeFileSync(join(tempDist, 'assets', 'index-new-hash.js'), 'console.log("ok");\n');
+      const rebuiltAsset = await app.inject({
+        method: 'GET',
+        url: '/assets/index-new-hash.js',
+      });
+      expect(rebuiltAsset.statusCode).toBe(200);
+      expect(String(rebuiltAsset.headers['content-type'])).toContain('javascript');
+      expect(rebuiltAsset.body).toContain('console.log("ok")');
 
       await app.close();
     } finally {
