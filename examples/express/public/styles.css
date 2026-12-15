@@ -44,9 +44,11 @@ code,
 }
 
 .app-shell {
-  max-width: 1440px;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
   margin: 0 auto;
-  padding: 18px 20px 28px;
+  padding: 18px 24px 28px;
   display: flex;
   flex-direction: column;
   gap: 16px;

@@ -182,7 +182,7 @@ export function SetupPage({ onComplete }: { onComplete: () => void }) {
     : Boolean(selectedFullName || (customOwner.trim() && customRepo.trim()));
 
   return (
-    <div style={{ maxWidth: 900 }}>
+    <div style={{ width: '100%' }}>
       <div className="page-header">
         <div>
           <h2 className="page-title">First-Run Provisioning Wizard</h2>

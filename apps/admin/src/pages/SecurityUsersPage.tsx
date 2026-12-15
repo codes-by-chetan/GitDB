@@ -710,7 +710,7 @@ export function SecurityUsersPage() {
                       )}
                     </td>
                     <td>
-                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <div className="table-actions">
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -743,6 +743,8 @@ export function SecurityUsersPage() {
                         <button
                           type="button"
                           className="btn btn-sm btn-danger"
+                          aria-label={`Delete user ${u.username}`}
+                          title={`Delete user ${u.username}`}
                           disabled={isBusy}
                           onClick={() => void handleDeleteUser(u)}
                         >

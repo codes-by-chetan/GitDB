@@ -477,7 +477,7 @@ export function NetworkAccessPage() {
                       )}
                     </td>
                     <td>
-                      <div className="row" style={{ gap: 6 }}>
+                      <div className="table-actions">
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -489,6 +489,8 @@ export function NetworkAccessPage() {
                         <button
                           type="button"
                           className="btn btn-sm btn-danger"
+                          aria-label={`Delete rule ${r.cidr}`}
+                          title={`Delete rule ${r.cidr}`}
                           disabled={isBusy}
                           onClick={() => void handleDeleteRule(r)}
                         >

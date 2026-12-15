@@ -276,10 +276,32 @@ export async function adminFetch<T>(
     let code = 'HTTP_ERROR';
     try {
       const parsed = (await res.json()) as {
-        error?: { message?: string; code?: string };
+        error?: {
+          message?: string;
+          code?: string;
+          details?: {
+            issues?: Array<{ path?: string; code?: string; message?: string }>;
+          };
+        };
       };
       if (parsed.error?.message) msg = parsed.error.message;
       if (parsed.error?.code) code = parsed.error.code;
+      const issueMessages = (parsed.error?.details?.issues ?? [])
+        .map((issue) => {
+          const text = typeof issue.message === 'string' ? issue.message.trim() : '';
+          if (!text) return '';
+          if (issue.path && issue.path !== '[REDACTED]' && !text.includes(issue.path)) {
+            return `${issue.path}: ${text}`;
+          }
+          return text;
+        })
+        .filter((item): item is string => item.length > 0);
+      if (issueMessages.length > 0) {
+        const uniqueIssues = [...new Set(issueMessages)];
+        const preview = uniqueIssues.slice(0, 3).join('; ');
+        const extra = uniqueIssues.length > 3 ? `; +${uniqueIssues.length - 3} more` : '';
+        msg = `${msg} ${preview}${extra}`;
+      }
     } catch {
       // ignore non-JSON error
     }

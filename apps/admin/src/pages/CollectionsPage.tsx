@@ -24,6 +24,7 @@ import {
   IconDatabase,
   IconDownload,
   IconListView,
+  IconPanelLeft,
   IconPlus,
   IconRefresh,
   IconSearch,
@@ -39,6 +40,7 @@ import {
   type AdminCollectionSummary,
 } from '../components/schema-insights.js';
 import { ScopeRequestGuard } from '../state/request-guard.js';
+import { usePersistedBoolean } from '../state/ui-prefs.js';
 
 interface AdminFindResponse {
   database: string;
@@ -156,6 +158,10 @@ export function CollectionsPage() {
   } | null>(null);
 
   // Document Editor Drawer state (opens on Insert / Edit / Clone)
+  const [compassSidebarCollapsed, toggleCompassSidebar] = usePersistedBoolean(
+    'gitdb.ui.compassSidebarCollapsed',
+    false
+  );
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [activeDoc, setActiveDoc] = useState<CompassDocEnvelope | null>(null);
   const [loadingDoc, setLoadingDoc] = useState<boolean>(false);
@@ -783,7 +789,7 @@ export function CollectionsPage() {
   const isRefreshingStudio = loadingDatabases || loadingCollections || loadingDocs;
 
   return (
-    <div>
+    <div className="compass-page">
       <div className="page-header">
         <div>
           <h2 className="page-title">Collections &amp; Data Compass</h2>
@@ -821,9 +827,11 @@ export function CollectionsPage() {
       {error && <div className="banner banner-err">{error}</div>}
       {message && <div className="banner banner-ok">{message}</div>}
 
-      <div className={`compass-shell ${drawerOpen ? 'with-drawer' : ''}`}>
+      <div
+        className={`compass-shell ${drawerOpen ? 'with-drawer' : ''} ${compassSidebarCollapsed ? 'compass-sidebar-collapsed' : ''}`}
+      >
         {/* Left Navigation Tree: Databases -> Collections */}
-        <aside className="compass-sidebar">
+        <aside className="compass-sidebar" aria-hidden={compassSidebarCollapsed}>
           <div
             className="studio-pane-head"
             style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}
@@ -1024,6 +1032,23 @@ export function CollectionsPage() {
           {/* Namespace Header */}
           <div className="compass-ns-bar">
             <div className="row" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost sidebar-toggle-btn"
+                onClick={toggleCompassSidebar}
+                title={
+                  compassSidebarCollapsed ? 'Show databases sidebar' : 'Hide databases sidebar'
+                }
+                aria-label={
+                  compassSidebarCollapsed ? 'Show databases sidebar' : 'Hide databases sidebar'
+                }
+                aria-expanded={!compassSidebarCollapsed}
+              >
+                <IconPanelLeft size={14} />
+                {compassSidebarCollapsed && (
+                  <span style={{ fontSize: 12 }}>Databases ({databases.length})</span>
+                )}
+              </button>
               <span className="mono" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
                 {selectedDb || 'database'}
               </span>

@@ -267,8 +267,10 @@ export function ApiKeysPage() {
             <tbody>
               {keys.map((k) => (
                 <tr key={k.id}>
-                  <td style={{ fontWeight: 600 }}>{k.name}</td>
-                  <td className="mono">{k.prefix}</td>
+                  <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{k.name}</td>
+                  <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                    {k.prefix}
+                  </td>
                   <td>
                     <div className="row" style={{ gap: 4 }}>
                       {k.scopes.map((s) => (
@@ -278,7 +280,9 @@ export function ApiKeysPage() {
                       ))}
                     </div>
                   </td>
-                  <td className="mono">{k.collections?.join(', ') ?? '*'}</td>
+                  <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                    {k.collections?.join(', ') ?? '*'}
+                  </td>
                   <td>
                     <span className={`badge ${k.revokedAt ? 'badge-err' : 'badge-ok'}`}>
                       {k.revokedAt ? 'Revoked' : 'Active'}
@@ -286,7 +290,7 @@ export function ApiKeysPage() {
                   </td>
                   <td>
                     {!k.revokedAt && (
-                      <div className="row" style={{ gap: 6 }}>
+                      <div className="table-actions">
                         <button
                           type="button"
                           className="btn btn-sm"

@@ -81,7 +81,9 @@ export function StoragePage() {
   const [preflight, setPreflight] = useState<LocalGitPreflightReport | null>(null);
   const [job, setJob] = useState<StorageTransitionJob | null>(null);
   const [removeWorkspace, setRemoveWorkspace] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'preflight' | 'activate' | 'deactivate' | null>(
+    null
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,7 +129,7 @@ export function StoragePage() {
   }, [job, loadStatus]);
 
   const handlePreflight = async (): Promise<void> => {
-    setBusy(true);
+    setBusyAction('preflight');
     setError(null);
     setNotice(null);
     try {
@@ -144,12 +146,12 @@ export function StoragePage() {
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Preflight failed.');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const handleActivate = async (): Promise<void> => {
-    setBusy(true);
+    setBusyAction('activate');
     setError(null);
     setNotice(null);
     try {
@@ -162,12 +164,12 @@ export function StoragePage() {
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Activation request failed.');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const handleDeactivate = async (): Promise<void> => {
-    setBusy(true);
+    setBusyAction('deactivate');
     setError(null);
     setNotice(null);
     try {
@@ -184,10 +186,11 @@ export function StoragePage() {
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : 'Deactivation request failed.');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
+  const busy = busyAction !== null;
   const jobRunning = job?.status === 'running';
   const isLocalGit = status?.activeMode === 'local-git';
 
@@ -256,7 +259,14 @@ export function StoragePage() {
                   disabled={busy || jobRunning}
                   onClick={() => void handleDeactivate()}
                 >
-                  Fallback to GitHub API
+                  {busyAction === 'deactivate' ? (
+                    <>
+                      <LoadingSpinner size="sm" />
+                      <span>Deactivating…</span>
+                    </>
+                  ) : (
+                    'Fallback to GitHub API'
+                  )}
                 </button>
               )}
             </div>
@@ -275,8 +285,8 @@ export function StoragePage() {
                 </span>
               </div>
               <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-                Maintains a hardened local Git clone synced with origin (`--force` disabled) for
-                fast local document &amp; tree reads.
+                Maintains a hardened local Git clone synced with origin (<code>--force</code>{' '}
+                disabled) for fast local document &amp; tree reads.
               </p>
               <div className="row" style={{ gap: 8 }}>
                 <button
@@ -285,7 +295,14 @@ export function StoragePage() {
                   disabled={busy || jobRunning}
                   onClick={() => void handlePreflight()}
                 >
-                  Run Preflight
+                  {busyAction === 'preflight' ? (
+                    <>
+                      <LoadingSpinner size="sm" />
+                      <span>Checking…</span>
+                    </>
+                  ) : (
+                    'Run Preflight'
+                  )}
                 </button>
                 <button
                   type="button"
@@ -293,10 +310,10 @@ export function StoragePage() {
                   disabled={busy || jobRunning || isLocalGit}
                   onClick={() => void handleActivate()}
                 >
-                  {busy && !isLocalGit ? (
+                  {busyAction === 'activate' && !isLocalGit ? (
                     <>
                       <LoadingSpinner size="sm" />
-                      <span>Working…</span>
+                      <span>Activating…</span>
                     </>
                   ) : (
                     'Activate Local-Git'

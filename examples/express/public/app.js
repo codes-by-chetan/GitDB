@@ -453,15 +453,17 @@ async function deleteNoteRequest(note) {
 }
 
 async function loadUsers() {
-  const entry = await apiRequest('GET', '/api/v1/users');
-  if (entry.ok && Array.isArray(entry.payload?.data?.items)) {
-    state.users = entry.payload.data.items;
-    el.usersEmptyState.textContent = 'No users registered yet.';
-  } else if (!entry.ok) {
-    state.users = [];
-    el.usersEmptyState.textContent = entry.payload?.message || 'Unable to load users.';
-  }
-  renderUsers();
+  await runWithButtonLock(el.refreshUsersBtn, 'Loading Users...', async () => {
+    const entry = await apiRequest('GET', '/api/v1/users');
+    if (entry.ok && Array.isArray(entry.payload?.data?.items)) {
+      state.users = entry.payload.data.items;
+      el.usersEmptyState.textContent = 'No users registered yet.';
+    } else if (!entry.ok) {
+      state.users = [];
+      el.usersEmptyState.textContent = entry.payload?.message || 'Unable to load users.';
+    }
+    renderUsers();
+  });
 }
 
 async function updateUserRole(usr, role) {

@@ -10,6 +10,7 @@ import {
   IconKey,
   IconLogOut,
   IconOverview,
+  IconPanelLeft,
   IconRefresh,
   IconSliders,
   IconTerminal,
@@ -31,6 +32,7 @@ import { SetupPage } from './pages/SetupPage.js';
 import { StoragePage } from './pages/StoragePage.js';
 import { SyncPage } from './pages/SyncPage.js';
 import { SessionProvider, useSession } from './state/session.js';
+import { usePersistedBoolean } from './state/ui-prefs.js';
 
 export type RoutePath =
   | '/overview'
@@ -95,6 +97,7 @@ function resolveInitialRoute(): RoutePath {
 function DashboardShell() {
   const { loading, authenticated, setupState, user, logout } = useSession();
   const [route, setRoute] = useState<RoutePath>(resolveInitialRoute);
+  const [sidebarCollapsed, toggleSidebar] = usePersistedBoolean('gitdb.ui.sidebarCollapsed', false);
 
   const navigate = (next: RoutePath): void => {
     if (window.location.pathname !== next) {
@@ -102,6 +105,27 @@ function DashboardShell() {
     }
     setRoute(next);
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleSidebar]);
 
   useEffect(() => {
     const onPop = (): void => {
@@ -146,8 +170,8 @@ function DashboardShell() {
         : 'warn';
 
   return (
-    <div className="layout">
-      <aside className="sidebar">
+    <div className={`layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      <aside className="sidebar" aria-hidden={sidebarCollapsed}>
         <div className="brand-bar">
           <div className="brand-id">
             <GitDbLogo size={30} />
@@ -218,6 +242,21 @@ function DashboardShell() {
       <div className="main-column">
         <header className="topbar">
           <div className="topbar-crumbs">
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost sidebar-toggle-btn"
+              onClick={toggleSidebar}
+              title={sidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!sidebarCollapsed}
+            >
+              <IconPanelLeft size={15} />
+            </button>
+            {sidebarCollapsed && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', marginRight: 2 }}>
+                <GitDbLogo size={20} />
+              </span>
+            )}
             <span>Workspace</span>
             <span>/</span>
             <strong>{activeNav?.label ?? 'Overview'}</strong>
